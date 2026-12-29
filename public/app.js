@@ -497,9 +497,9 @@
 
     if (!catalogMap) {
       catalogMap = L.map(mapEl, { zoomControl: true }).setView([-9.655, -35.715], 12);
-      L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', {
-        maxZoom: 18,
-        attribution: '&copy; OpenStreetMap &copy; CARTO',
+      L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+        maxZoom: 19,
+        attribution: '&copy; OpenStreetMap contributors',
       }).addTo(catalogMap);
     }
 
@@ -768,9 +768,9 @@
     const lat = typeof item.latitude === 'number' ? item.latitude : -9.6626;
     const lng = typeof item.longitude === 'number' ? item.longitude : -35.7007;
     detailMap = L.map(el, { scrollWheelZoom: false }).setView([lat, lng], 14);
-    L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', {
-      maxZoom: 18,
-      attribution: '&copy; OpenStreetMap &copy; CARTO',
+    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      maxZoom: 19,
+      attribution: '&copy; OpenStreetMap contributors',
     }).addTo(detailMap);
     L.circle([lat, lng], {
       radius: 360,
