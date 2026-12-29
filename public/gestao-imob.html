@@ -42,6 +42,7 @@
         </label>
         <p class="alert-error" id="loginError" role="alert" hidden></p>
         <button type="submit" class="btn-primary full-width" id="loginSubmitBtn">Entrar no painel</button>
+        <button type="button" class="back-public-link" id="btnForgotPwd" style="background:none;border:none;padding:0">Esqueci minha senha (enviar link por e-mail)</button>
       </form>
 
       <div class="login-divider"><span>ou</span></div>
@@ -545,6 +546,10 @@
       </div>
       <form id="myPwdForm" class="stack-form">
         <label class="field">
+          <span>Senha atual (se entrou com e-mail e senha)</span>
+          <input type="password" id="myCurrentPwd" autocomplete="current-password" placeholder="Necessária para confirmar troca de senha">
+        </label>
+        <label class="field">
           <span>Nova senha forte *</span>
           <div class="password-input-wrap">
             <input type="text" id="myNewPwd" required minlength="10" maxlength="128" placeholder="Mínimo 10 caracteres fortes">
@@ -565,34 +570,8 @@
     </div>
   </div>
 
-  <!-- ==================== MODAL: REDEFINIR SENHA DE MODERADOR ==================== -->
-  <div class="modal-backdrop" id="resetMemberPwdModal" hidden>
-    <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="resetMemberPwdTitle">
-      <div class="modal-head">
-        <h2 id="resetMemberPwdTitle">Redefinir senha do membro</h2>
-        <button type="button" class="icon-close" data-close-modal="resetMemberPwdModal" aria-label="Fechar">&times;</button>
-      </div>
-      <form id="resetMemberPwdForm" class="stack-form">
-        <input type="hidden" id="resetMemberUid">
-        <p id="resetMemberLabel" class="section-desc"></p>
-        <label class="field">
-          <span>Nova senha forte *</span>
-          <div class="password-input-wrap">
-            <input type="text" id="resetMemberNewPwd" required minlength="10" maxlength="128">
-            <button type="button" class="toggle-pwd-btn" id="btnGenResetPwd">Gerar forte</button>
-          </div>
-        </label>
-        <p class="alert-error" id="resetMemberError" hidden></p>
-        <div class="form-actions">
-          <button type="button" class="btn-outline" data-close-modal="resetMemberPwdModal">Cancelar</button>
-          <button type="submit" class="btn-primary">Salvar nova senha</button>
-        </div>
-      </form>
-    </div>
-  </div>
-
   <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
 
-  <script type="module" src="/gestao-imob.js?v=1"></script>
+  <script type="module" src="/gestao-imob.js?v=2"></script>
 </body>
 </html>

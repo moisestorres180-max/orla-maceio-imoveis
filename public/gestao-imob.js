@@ -1,11 +1,15 @@
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/11.6.0/firebase-app.js';
 import {
+  EmailAuthProvider,
   getAuth,
   GoogleAuthProvider,
   onAuthStateChanged,
+  reauthenticateWithCredential,
+  sendPasswordResetEmail,
   signInWithEmailAndPassword,
   signInWithPopup,
   signOut,
+  updatePassword,
 } from 'https://www.gstatic.com/firebasejs/11.6.0/firebase-auth.js';
 
 // Normalize 127.0.0.1 to localhost so Firebase Auth authorized domains match locally
@@ -651,7 +655,7 @@ function renderEquipe() {
 
   container.innerHTML = state.equipe
     .map((m) => {
-      const isSelf = m.uid === state.staff.uid;
+      const isSelf = m.uid === state.staff.uid || m.email === state.staff.email;
       return `
       <div class="team-row">
         <div>
@@ -664,7 +668,7 @@ function renderEquipe() {
           <div class="record-meta">${esc(m.email)}</div>
         </div>
         <div class="inbox-actions">
-          <button type="button" class="btn-outline-xs" data-reset-pwd="${esc(m.uid)}">Redefinir senha</button>
+          <button type="button" class="btn-outline-xs" data-reset-email="${esc(m.email)}">Enviar link de senha</button>
           ${
             !isSelf
               ? `
@@ -692,16 +696,18 @@ async function handleCreateMember(e) {
   const password = document.getElementById('memPassword').value;
 
   try {
-    await adminApi('/api/admin/equipe', {
+    const res = await adminApi('/api/admin/equipe', {
       method: 'POST',
       body: JSON.stringify({ nome, email, papel, password }),
     });
-    const credsText = `Painel: ${window.location.origin}/gestao-imob\nLogin: ${email}\nSenha: ${password}\nPerfil: ${papel === 'admin' ? 'Administrador' : 'Moderador'}`;
+    const credsText = res.alreadyExisted
+      ? `Painel: ${window.location.origin}/gestao-imob\nLogin: ${email}\n(Este e-mail já tinha conta cadastrada — use a senha existente, Entrar com Google ou clique em "Enviar link de senha")\nPerfil: ${papel === 'admin' ? 'Administrador' : 'Moderador'}`
+      : `Painel: ${window.location.origin}/gestao-imob\nLogin: ${email}\nSenha inicial: ${password}\nPerfil: ${papel === 'admin' ? 'Administrador' : 'Moderador'}`;
     document.getElementById('createdCredsText').textContent = credsText;
     document.getElementById('createdCredsBox').hidden = false;
     document.getElementById('newMemberForm').reset();
     document.getElementById('memPassword').value = generateStrongPassword();
-    showToast('Acesso criado com sucesso!');
+    showToast(res.alreadyExisted ? 'Acesso liberado para a conta existente!' : 'Acesso criado com sucesso!');
     await loadAllData();
   } catch (err) {
     errEl.textContent = err.message;
@@ -711,13 +717,14 @@ async function handleCreateMember(e) {
   }
 }
 
-// ==================== PASSWORD CHANGE ====================
+// ==================== PASSWORD CHANGE (NATIVE FIREBASE AUTH) ====================
 async function handleChangeMyPassword(e) {
   e.preventDefault();
   const errEl = document.getElementById('myPwdError');
   const btn = document.getElementById('btnSaveMyPwd');
   errEl.hidden = true;
 
+  const currentPwd = document.getElementById('myCurrentPwd').value;
   const pwd = document.getElementById('myNewPwd').value;
   const confirmPwd = document.getElementById('myConfirmPwd').value;
   const check = evaluatePasswordStrength(pwd);
@@ -734,38 +741,29 @@ async function handleChangeMyPassword(e) {
 
   btn.disabled = true;
   try {
-    await adminApi('/api/admin/me/password', {
-      method: 'POST',
-      body: JSON.stringify({ newPassword: pwd }),
-    });
+    const user = auth.currentUser;
+    if (!user) throw new Error('Faça login novamente.');
+
+    if (currentPwd && user.email) {
+      const cred = EmailAuthProvider.credential(user.email, currentPwd);
+      await reauthenticateWithCredential(user, cred);
+    }
+
+    await updatePassword(user, pwd);
     closeModal('myPwdModal');
     document.getElementById('myPwdForm').reset();
     showToast('Sua senha foi alterada com sucesso!');
   } catch (err) {
-    errEl.textContent = err.message;
+    if (err?.code === 'auth/requires-recent-login') {
+      errEl.textContent = 'Por segurança, informe sua senha atual acima (ou saia e entre novamente) para trocar a senha.';
+    } else if (err?.code === 'auth/wrong-password' || err?.code === 'auth/invalid-credential') {
+      errEl.textContent = 'A senha atual informada está incorreta.';
+    } else {
+      errEl.textContent = err?.message || 'Não foi possível alterar a senha agora.';
+    }
     errEl.hidden = false;
   } finally {
     btn.disabled = false;
-  }
-}
-
-async function handleResetMemberPassword(e) {
-  e.preventDefault();
-  const errEl = document.getElementById('resetMemberError');
-  errEl.hidden = true;
-  const uid = document.getElementById('resetMemberUid').value;
-  const password = document.getElementById('resetMemberNewPwd').value;
-
-  try {
-    await adminApi(`/api/admin/equipe/${encodeURIComponent(uid)}`, {
-      method: 'PATCH',
-      body: JSON.stringify({ password }),
-    });
-    closeModal('resetMemberPwdModal');
-    showToast('Senha do membro atualizada!');
-  } catch (err) {
-    errEl.textContent = err.message;
-    errEl.hidden = false;
   }
 }
 
@@ -871,7 +869,21 @@ function bindEvents() {
   document.getElementById('configForm').addEventListener('submit', handleSaveConfig);
   document.getElementById('newMemberForm').addEventListener('submit', handleCreateMember);
   document.getElementById('myPwdForm').addEventListener('submit', handleChangeMyPassword);
-  document.getElementById('resetMemberPwdForm').addEventListener('submit', handleResetMemberPassword);
+
+  document.getElementById('btnForgotPwd').addEventListener('click', async () => {
+    const email = document.getElementById('loginEmail').value.trim();
+    if (!email) {
+      showLoginError('Digite seu e-mail acima primeiro para receber o link de redefinição.');
+      return;
+    }
+    try {
+      await sendPasswordResetEmail(auth, email);
+      showLoginError('');
+      showToast(`Link de redefinição enviado para ${email}!`);
+    } catch (err) {
+      showLoginError(translateAuthError(err));
+    }
+  });
 
   // Password generators & strength meter
   document.getElementById('memPassword').value = generateStrongPassword();
@@ -902,9 +914,6 @@ function bindEvents() {
     const meter = document.getElementById('myPwdStrength');
     meter.textContent = res.text;
     meter.className = `pwd-strength ${res.valid ? 'ok' : 'warn'}`;
-  });
-  document.getElementById('btnGenResetPwd').addEventListener('click', () => {
-    document.getElementById('resetMemberNewPwd').value = generateStrongPassword();
   });
 
   // Delegated actions
@@ -1010,15 +1019,14 @@ function bindEvents() {
       return;
     }
 
-    const resetUid = e.target.closest('[data-reset-pwd]')?.dataset.resetPwd;
-    if (resetUid) {
-      const m = state.equipe.find((x) => x.uid === resetUid);
-      if (!m) return;
-      document.getElementById('resetMemberUid').value = m.uid;
-      document.getElementById('resetMemberLabel').textContent = `Definir nova senha para ${m.nome} (${m.email})`;
-      document.getElementById('resetMemberNewPwd').value = generateStrongPassword();
-      document.getElementById('resetMemberError').hidden = true;
-      openModal('resetMemberPwdModal');
+    const resetEmail = e.target.closest('[data-reset-email]')?.dataset.resetEmail;
+    if (resetEmail) {
+      try {
+        await sendPasswordResetEmail(auth, resetEmail);
+        showToast(`Link oficial de redefinição enviado para ${resetEmail}!`);
+      } catch (err) {
+        showToast(translateAuthError(err));
+      }
       return;
     }
 

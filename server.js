@@ -198,18 +198,22 @@ async function requireStaff(req, res, next) {
   }
 
   try {
-    const decoded = await adminAuth.verifyIdToken(idToken, true);
+    const decoded = await adminAuth.verifyIdToken(idToken);
     const uid = decoded.uid;
     const email = cleanStr(decoded.email || '', 120).toLowerCase();
 
     let memberDoc = await db.collection('equipe').doc(uid).get();
     let member = memberDoc.exists ? memberDoc.data() : null;
 
-    // Fallback lookup by normalized email (handles Google Sign-In linking for invited email)
-    if (!member && email && decoded.email_verified) {
+    // Fallback lookup by normalized email (handles Google Sign-In or pre-invited staff email)
+    if (!member && email) {
       const byEmail = await db.collection('equipe').where('email', '==', email).limit(1).get();
       if (!byEmail.empty) {
-        member = byEmail.docs[0].data();
+        const existingDoc = byEmail.docs[0];
+        member = existingDoc.data();
+        if (existingDoc.id !== uid && member.ativo === true) {
+          await db.collection('equipe').doc(uid).set({ ...member, uid }, { merge: true });
+        }
       } else if (email === PRIMARY_ADMIN_EMAIL) {
         member = {
           uid,
@@ -861,9 +865,17 @@ app.put('/api/admin/config', requireStaff, requireAdminOnly, async (req, res) =>
 app.get('/api/admin/equipe', requireStaff, requireAdminOnly, async (_req, res) => {
   try {
     const snap = await db.collection('equipe').get();
-    const membros = snap.docs
-      .map((d) => ({ id: d.id, ...d.data() }))
-      .sort((a, b) => String(a.criadoEm || '').localeCompare(String(b.criadoEm || '')));
+    const seen = new Map();
+    for (const d of snap.docs) {
+      const data = { id: d.id, ...d.data() };
+      const key = String(data.email || d.id).toLowerCase();
+      if (!seen.has(key) || data.uid === d.id) {
+        seen.set(key, data);
+      }
+    }
+    const membros = Array.from(seen.values()).sort((a, b) =>
+      String(a.criadoEm || '').localeCompare(String(b.criadoEm || ''))
+    );
     res.json({ membros });
   } catch (err) {
     console.error('Erro listar equipe:', err);
@@ -883,30 +895,32 @@ app.post('/api/admin/equipe', requireStaff, requireAdminOnly, async (req, res) =
     const pwdErr = validateStrongPassword(password);
     if (pwdErr) return res.status(400).json({ error: pwdErr });
 
-    let userRecord;
-    try {
-      userRecord = await adminAuth.getUserByEmail(email);
-      await adminAuth.updateUser(userRecord.uid, {
-        password,
-        displayName: nome,
-        disabled: false,
-      });
-    } catch (lookupErr) {
-      if (lookupErr.code === 'auth/user-not-found') {
-        userRecord = await adminAuth.createUser({
-          email,
-          password,
-          displayName: nome,
-          emailVerified: true,
-          disabled: false,
-        });
-      } else {
-        throw lookupErr;
+    let uid = '';
+    let alreadyExisted = false;
+
+    const signUpRes = await fetch(
+      `https://identitytoolkit.googleapis.com/v1/accounts:signUp?key=${encodeURIComponent(firebaseConfig.apiKey)}`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email, password, returnSecureToken: false }),
       }
+    );
+    const signUpData = await signUpRes.json().catch(() => ({}));
+
+    if (signUpRes.ok && signUpData.localId) {
+      uid = signUpData.localId;
+    } else if (signUpData?.error?.message === 'EMAIL_EXISTS') {
+      alreadyExisted = true;
+      const existingByEmail = await db.collection('equipe').where('email', '==', email).limit(1).get();
+      uid = existingByEmail.empty ? `email_${Buffer.from(email).toString('base64url').slice(0, 48)}` : existingByEmail.docs[0].id;
+    } else {
+      console.error('Erro Firebase Auth signUp:', signUpData);
+      return res.status(400).json({ error: 'Não foi possível criar a conta no Firebase Auth. Verifique o e-mail e tente novamente.' });
     }
 
     const memberData = {
-      uid: userRecord.uid,
+      uid,
       email,
       nome,
       papel,
@@ -914,8 +928,8 @@ app.post('/api/admin/equipe', requireStaff, requireAdminOnly, async (req, res) =
       criadoEm: new Date().toISOString(),
       criadoPor: req.staff.email,
     };
-    await db.collection('equipe').doc(userRecord.uid).set(memberData, { merge: true });
-    return res.status(201).json({ membro: memberData });
+    await db.collection('equipe').doc(uid).set(memberData, { merge: true });
+    return res.status(201).json({ membro: memberData, alreadyExisted });
   } catch (err) {
     console.error('Erro cadastrar moderador:', err);
     return res.status(500).json({ error: 'Não foi possível cadastrar o moderador.' });
@@ -931,38 +945,29 @@ app.patch('/api/admin/equipe/:uid', requireStaff, requireAdminOnly, async (req, 
     if (!snap.exists) return res.status(404).json({ error: 'Membro não encontrado.' });
 
     const current = snap.data();
-    if (targetUid === req.staff.uid && (req.body?.ativo === false || req.body?.papel === 'moderador')) {
+    const isSelf = targetUid === req.staff.uid || current.email === req.staff.email;
+    if (isSelf && (req.body?.ativo === false || req.body?.papel === 'moderador')) {
       return res.status(400).json({ error: 'Você não pode desativar ou rebaixar a sua própria conta administradora.' });
     }
 
     const updates = {};
-    const authUpdates = {};
-
     if (typeof req.body?.nome === 'string' && cleanStr(req.body.nome, 100).length >= 2) {
       updates.nome = cleanStr(req.body.nome, 100);
-      authUpdates.displayName = updates.nome;
     }
     if (req.body?.papel === 'admin' || req.body?.papel === 'moderador') {
       updates.papel = req.body.papel;
     }
     if (typeof req.body?.ativo === 'boolean') {
       updates.ativo = req.body.ativo;
-      authUpdates.disabled = !req.body.ativo;
-    }
-    if (typeof req.body?.password === 'string' && req.body.password.length > 0) {
-      const pwdErr = validateStrongPassword(req.body.password);
-      if (pwdErr) return res.status(400).json({ error: pwdErr });
-      authUpdates.password = req.body.password;
     }
 
-    if (Object.keys(authUpdates).length > 0) {
-      await adminAuth.updateUser(targetUid, authUpdates);
-      if (authUpdates.disabled || authUpdates.password) {
-        await adminAuth.revokeRefreshTokens(targetUid);
-      }
-    }
     if (Object.keys(updates).length > 0) {
       await docRef.set(updates, { merge: true });
+      // Keep any duplicate email docs in sync
+      if (current.email) {
+        const sameEmail = await db.collection('equipe').where('email', '==', current.email).get();
+        await Promise.all(sameEmail.docs.map((d) => d.ref.set(updates, { merge: true })));
+      }
     }
 
     return res.json({ ok: true, membro: { ...current, ...updates } });
@@ -976,14 +981,15 @@ app.delete('/api/admin/equipe/:uid', requireStaff, requireAdminOnly, async (req,
   try {
     const targetUid = cleanStr(req.params.uid, 128);
     if (!targetUid) return res.status(400).json({ error: 'UID inválido.' });
-    if (targetUid === req.staff.uid) {
+    const snap = await db.collection('equipe').doc(targetUid).get();
+    const current = snap.exists ? snap.data() : null;
+    if (targetUid === req.staff.uid || (current && current.email === req.staff.email)) {
       return res.status(400).json({ error: 'Você não pode remover a própria conta administradora.' });
     }
     await db.collection('equipe').doc(targetUid).delete();
-    try {
-      await adminAuth.deleteUser(targetUid);
-    } catch (authErr) {
-      if (authErr.code !== 'auth/user-not-found') throw authErr;
+    if (current?.email) {
+      const sameEmail = await db.collection('equipe').where('email', '==', current.email).get();
+      await Promise.all(sameEmail.docs.map((d) => d.ref.delete()));
     }
     return res.json({ ok: true });
   } catch (err) {
