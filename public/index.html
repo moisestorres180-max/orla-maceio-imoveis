@@ -1,0 +1,609 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Orla Maceió — Imóveis para Aluguel, Venda e Lançamentos em Maceió e Alagoas</title>
+  <meta name="description" content="Encontre apartamentos, casas e lançamentos para aluguel mensal e venda em Maceió e no litoral de Alagoas, além de guias de bairros e eventos hoje em Maceió.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,500;0,9..144,600;0,9..144,700;1,9..144,500&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="">
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <!-- TOP NAVIGATION -->
+  <header class="site-header" id="siteHeader">
+    <div class="header-inner">
+      <button type="button" class="brand-btn" id="brandHomeBtn" aria-label="Ir para o início">
+        <span class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 28 28" width="26" height="26" fill="none">
+            <rect width="28" height="28" rx="9" fill="currentColor"/>
+            <path d="M5.5 16.2C8 13.8 10.6 13.8 13 16.2C15.4 18.6 18 18.6 22.5 15.2" stroke="#FFFFFF" stroke-width="2.3" stroke-linecap="round"/>
+            <circle cx="19.5" cy="9.5" r="2.7" fill="#FF8C73"/>
+          </svg>
+        </span>
+        <span class="brand-text">
+          <strong id="brandName">Orla Maceió</strong>
+          <small>Alagoas</small>
+        </span>
+      </button>
+
+      <form class="header-search" id="headerSearchForm" role="search">
+        <svg class="search-icon" viewBox="0 0 20 20" width="17" height="17" fill="none" aria-hidden="true">
+          <circle cx="9" cy="9" r="6.2" stroke="currentColor" stroke-width="1.8"/>
+          <path d="M13.8 13.8L17.5 17.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+        </svg>
+        <input
+          type="search"
+          id="globalSearchInput"
+          placeholder="Bairro, cidade ou código (ex: Ponta Verde, OM-101)"
+          autocomplete="off"
+          aria-label="Buscar por bairro, cidade ou código"
+        >
+        <button type="submit" class="search-go" aria-label="Pesquisar">Buscar</button>
+      </form>
+
+      <nav class="header-nav" aria-label="Navegação principal">
+        <button type="button" class="nav-link active" id="navBuscarImoveis" data-nav="catalog">Buscar imóveis</button>
+        <button type="button" class="nav-link" id="navAluguel" data-nav="aluguel">Aluguel</button>
+        <button type="button" class="nav-link" id="navGuias" data-nav="guias">Guias &amp; Eventos</button>
+        <button type="button" class="nav-link" id="navAnunciar">Anunciar</button>
+
+        <button type="button" class="nav-pill-icon" id="navComparar" aria-label="Comparar imóveis">
+          <svg viewBox="0 0 20 20" width="16" height="16" fill="none" aria-hidden="true">
+            <path d="M4 6h12M12.5 3L16 6l-3.5 3M16 14H4M7.5 11L4 14l3.5 3" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+          <span>Comparar (<strong id="compareCount">0</strong>)</span>
+        </button>
+
+        <button type="button" class="nav-pill-icon" id="navFavoritos" aria-label="Imóveis favoritos">
+          <svg viewBox="0 0 20 20" width="16" height="16" fill="none" aria-hidden="true">
+            <path d="M10 17s-6.5-4.1-6.5-9.1A3.7 3.7 0 0 1 10 5.4a3.7 3.7 0 0 1 6.5 2.5C16.5 12.9 10 17 10 17Z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/>
+          </svg>
+          <span>Favoritos (<strong id="favCount">0</strong>)</span>
+        </button>
+
+        <button type="button" class="btn-coral-cta" id="navFaleConosco">Fale com a gente</button>
+      </nav>
+
+      <button type="button" class="mobile-menu-btn" id="mobileMenuBtn" aria-label="Abrir menu" aria-expanded="false">
+        <span></span><span></span><span></span>
+      </button>
+    </div>
+
+    <!-- Mobile nav drawer -->
+    <div class="mobile-nav-drawer" id="mobileNavDrawer" hidden>
+      <button type="button" class="mobile-nav-item" data-mobile-nav="catalog">Buscar imóveis</button>
+      <button type="button" class="mobile-nav-item" data-mobile-nav="aluguel">Aluguel mensal</button>
+      <button type="button" class="mobile-nav-item" data-mobile-nav="guias">Guias, Artigos &amp; Eventos</button>
+      <button type="button" class="mobile-nav-item" data-mobile-nav="anunciar">Anunciar imóvel</button>
+      <div class="mobile-nav-row">
+        <button type="button" class="btn-outline-sm" id="mobileCompareBtn">Comparar (<span id="mobileCompareCount">0</span>)</button>
+        <button type="button" class="btn-outline-sm" id="mobileFavBtn">Favoritos (<span id="mobileFavCount">0</span>)</button>
+      </div>
+      <button type="button" class="btn-coral-cta full-width" id="mobileFaleBtn">Fale com a gente</button>
+    </div>
+  </header>
+
+  <main id="appMain">
+    <!-- ==================== CATALOG VIEW ==================== -->
+    <section id="catalogView" class="catalog-view">
+      <!-- Top lifestyle bar + quick finalidade pills -->
+      <div class="catalog-top-strip">
+        <div class="catalog-top-inner">
+          <div class="catalog-heading-group">
+            <h1 id="catalogTitle">Imóveis em <em>Alagoas</em></h1>
+            <p class="catalog-subtitle">
+              <strong id="resultsCount">0 imóveis</strong>
+              <span class="dot-sep" aria-hidden="true">·</span>
+              <span id="catalogHint">Aluguel mensal, venda e lançamentos com foco em Maceió</span>
+            </p>
+          </div>
+
+          <div class="catalog-toolbar">
+            <div class="finalidade-tabs" role="tablist" aria-label="Modalidade do imóvel">
+              <button type="button" class="fin-tab active" data-finalidade="todos" role="tab" aria-selected="true">Todos</button>
+              <button type="button" class="fin-tab fin-tab-highlight" data-finalidade="aluguel" role="tab" aria-selected="false">Aluguel mensal</button>
+              <button type="button" class="fin-tab" data-finalidade="venda" role="tab" aria-selected="false">Venda</button>
+              <button type="button" class="fin-tab" data-finalidade="lancamento" role="tab" aria-selected="false">Lançamentos</button>
+            </div>
+
+            <div class="toolbar-actions">
+              <button type="button" class="btn-tool" id="mobileFilterToggle">
+                <svg viewBox="0 0 20 20" width="15" height="15" fill="none" aria-hidden="true">
+                  <path d="M3 5h14M6 10h8M8.5 15h3" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+                </svg>
+                Filtros
+              </button>
+
+              <button type="button" class="btn-tool" id="btnSalvarBusca">
+                <svg viewBox="0 0 20 20" width="15" height="15" fill="none" aria-hidden="true">
+                  <path d="M10 3.5a4.5 4.5 0 0 1 4.5 4.5v3.2l1.2 1.8H4.3l1.2-1.8V8A4.5 4.5 0 0 1 10 3.5Z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/>
+                  <path d="M8.5 15.2a1.6 1.6 0 0 0 3 0" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>
+                </svg>
+                Salvar busca
+              </button>
+
+              <label class="sort-select-wrap">
+                <span class="sr-only">Ordenar imóveis</span>
+                <select id="sortSelect" aria-label="Ordenar imóveis">
+                  <option value="recentes">Ordenar: destaque e recentes</option>
+                  <option value="menor_valor">Ordenar: menor valor</option>
+                  <option value="maior_valor">Ordenar: maior valor</option>
+                  <option value="maior_area">Ordenar: maior área</option>
+                </select>
+              </label>
+
+              <div class="view-toggle" role="group" aria-label="Modo de visualização">
+                <button type="button" class="view-btn active" id="viewSplitBtn" data-view="split" title="Lista e Mapa">Lista</button>
+                <button type="button" class="view-btn" id="viewMapBtn" data-view="map" title="Expandir Mapa">Mapa</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Main 3-column workspace: Filters | Cards | Map -->
+      <div class="catalog-layout" id="catalogLayout">
+        <!-- LEFT SIDEBAR FILTERS -->
+        <aside class="filters-sidebar" id="filtersSidebar" aria-label="Filtros de busca">
+          <div class="filters-mobile-head">
+            <strong>Filtrar imóveis</strong>
+            <button type="button" class="icon-close" id="closeMobileFilters" aria-label="Fechar filtros">&times;</button>
+          </div>
+
+          <div class="filter-block">
+            <label class="filter-label" for="filterCidade">Cidade</label>
+            <select id="filterCidade" class="filter-select">
+              <option value="todas">Maceió e litoral de Alagoas</option>
+              <option value="Maceió">Maceió</option>
+              <option value="Marechal Deodoro">Marechal Deodoro</option>
+              <option value="Barra de São Miguel">Barra de São Miguel</option>
+              <option value="Passo de Camaragibe">Passo de Camaragibe</option>
+              <option value="Maragogi">Maragogi</option>
+            </select>
+          </div>
+
+          <div class="filter-block">
+            <label class="filter-label" for="filterBairro">Bairro</label>
+            <select id="filterBairro" class="filter-select">
+              <option value="todos">Todos os bairros</option>
+            </select>
+          </div>
+
+          <div class="filter-block">
+            <span class="filter-label">Tipo</span>
+            <div class="pill-group" id="filterTipoGroup">
+              <button type="button" class="filter-pill" data-tipo="Apartamento">Apartamento</button>
+              <button type="button" class="filter-pill" data-tipo="Casa">Casa</button>
+              <button type="button" class="filter-pill" data-tipo="Casa em condomínio">Casa em condomínio</button>
+              <button type="button" class="filter-pill" data-tipo="Cobertura">Cobertura</button>
+              <button type="button" class="filter-pill" data-tipo="Studio">Studio</button>
+              <button type="button" class="filter-pill" data-tipo="Flat">Flat</button>
+              <button type="button" class="filter-pill" data-tipo="Terrenos e lotes">Terrenos e lotes</button>
+              <button type="button" class="filter-pill" data-tipo="Comercial">Comercial</button>
+              <button type="button" class="filter-pill" data-tipo="Quarto e sala">Quarto e sala</button>
+            </div>
+          </div>
+
+          <div class="filter-block">
+            <span class="filter-label">Estágio</span>
+            <div class="pill-group" id="filterEstagioGroup">
+              <button type="button" class="filter-pill" data-estagio="Pronto para morar">Pronto para morar</button>
+              <button type="button" class="filter-pill" data-estagio="Lançamento">Lançamento</button>
+              <button type="button" class="filter-pill" data-estagio="Em construção">Em construção</button>
+              <button type="button" class="filter-pill" data-estagio="Pré-lançamento">Pré-lançamento</button>
+            </div>
+          </div>
+
+          <div class="filter-block">
+            <span class="filter-label">Quartos</span>
+            <div class="pill-group compact" id="filterQuartosGroup">
+              <button type="button" class="filter-pill" data-quartos="1">1+</button>
+              <button type="button" class="filter-pill" data-quartos="2">2+</button>
+              <button type="button" class="filter-pill" data-quartos="3">3+</button>
+              <button type="button" class="filter-pill" data-quartos="4">4+</button>
+            </div>
+          </div>
+
+          <div class="filter-block">
+            <span class="filter-label">Suítes</span>
+            <div class="pill-group compact" id="filterSuitesGroup">
+              <button type="button" class="filter-pill" data-suites="1">1+</button>
+              <button type="button" class="filter-pill" data-suites="2">2+</button>
+              <button type="button" class="filter-pill" data-suites="3">3+</button>
+              <button type="button" class="filter-pill" data-suites="4">4+</button>
+            </div>
+          </div>
+
+          <div class="filter-block">
+            <span class="filter-label">Vagas</span>
+            <div class="pill-group compact" id="filterVagasGroup">
+              <button type="button" class="filter-pill" data-vagas="1">1+</button>
+              <button type="button" class="filter-pill" data-vagas="2">2+</button>
+              <button type="button" class="filter-pill" data-vagas="3">3+</button>
+            </div>
+          </div>
+
+          <div class="filter-block">
+            <span class="filter-label">Valor (R$)</span>
+            <div class="range-pair">
+              <input type="number" id="filterValorMin" class="filter-input" placeholder="De qualquer" min="0" step="500">
+              <input type="number" id="filterValorMax" class="filter-input" placeholder="Até qualquer" min="0" step="500">
+            </div>
+          </div>
+
+          <div class="filter-block">
+            <span class="filter-label">Área privativa (m²)</span>
+            <div class="range-pair">
+              <input type="number" id="filterAreaMin" class="filter-input" placeholder="De m²" min="0" step="10">
+              <input type="number" id="filterAreaMax" class="filter-input" placeholder="Até m²" min="0" step="10">
+            </div>
+          </div>
+
+          <div class="filter-block">
+            <span class="filter-label">Diferenciais</span>
+            <div class="pill-group" id="filterDiferenciaisGroup">
+              <button type="button" class="filter-pill" data-dif="Vista mar">Vista mar</button>
+              <button type="button" class="filter-pill" data-dif="Pé na areia">Pé na areia</button>
+              <button type="button" class="filter-pill" data-dif="Varanda">Varanda</button>
+              <button type="button" class="filter-pill" data-dif="Lazer">Lazer</button>
+              <button type="button" class="filter-pill" data-dif="Mobiliado">Mobiliado</button>
+              <button type="button" class="filter-pill" data-dif="Aceita pet">Aceita pet</button>
+              <button type="button" class="filter-pill" data-dif="Aceita financiamento">Aceita financiamento</button>
+              <button type="button" class="filter-pill" data-dif="Alto padrão">Alto padrão</button>
+            </div>
+          </div>
+
+          <button type="button" class="btn-clear-filters" id="btnClearFilters">Limpar todos os filtros</button>
+        </aside>
+
+        <!-- CENTER LISTINGS COLUMN -->
+        <div class="listings-column" id="listingsColumn">
+          <!-- Active filter chips bar -->
+          <div class="active-chips" id="activeChips" hidden></div>
+
+          <!-- Highlight banner for Hoje em Maceió -->
+          <div class="hoje-teaser" id="hojeTeaser" hidden>
+            <div class="hoje-teaser-text">
+              <span class="hoje-tag">Hoje em Maceió</span>
+              <strong id="hojeTeaserTitle">Confira os eventos, feirinhas e guias de bairro de hoje</strong>
+            </div>
+            <button type="button" class="btn-link-arrow" id="btnAbrirHojeMaceio">Ver programação &rarr;</button>
+          </div>
+
+          <!-- Loading skeleton / error / grid -->
+          <div id="listingsContainer" class="listings-grid" aria-live="polite"></div>
+
+          <!-- Pagination -->
+          <div class="pagination-bar" id="paginationBar" hidden>
+            <button type="button" class="btn-page" id="btnPrevPage">Anterior</button>
+            <span class="page-info" id="pageInfo">1 de 1</span>
+            <button type="button" class="btn-page" id="btnNextPage">Próxima</button>
+          </div>
+        </div>
+
+        <!-- RIGHT INTERACTIVE MAP COLUMN -->
+        <aside class="map-column" id="mapColumn" aria-label="Mapa interativo de imóveis em Alagoas">
+          <div class="map-sticky-shell">
+            <button type="button" class="map-expand-btn" id="btnExpandMap" title="Expandir ou reduzir mapa" aria-label="Expandir mapa">
+              <svg viewBox="0 0 20 20" width="16" height="16" fill="none" aria-hidden="true">
+                <path d="M3 8V3h5M17 8V3h-5M3 12v5h5M17 12v5h-5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+              </svg>
+            </button>
+            <div id="catalogMap" class="leaflet-canvas"></div>
+            <div class="map-legend">
+              <span><i class="legend-dot coral"></i> Aluguel mensal</span>
+              <span><i class="legend-dot ocean"></i> Venda / Lançamento</span>
+            </div>
+          </div>
+        </aside>
+      </div>
+    </section>
+
+    <!-- ==================== PROPERTY DETAIL VIEW ==================== -->
+    <section id="detailView" class="detail-view" hidden>
+      <div class="detail-inner" id="detailContent"></div>
+    </section>
+
+    <!-- ==================== GUIDES, ARTICLES & EVENTS VIEW ==================== -->
+    <section id="guiasView" class="guias-view" hidden>
+      <div class="guias-hero">
+        <div class="guias-hero-inner">
+          <div>
+            <button type="button" class="btn-back-link light" id="btnGuiasVoltar">&larr; Voltar aos imóveis</button>
+            <h1>Guias, Artigos e <em>Hoje em Maceió</em></h1>
+            <p>Dicas de bairros para alugar ou comprar em Alagoas e a agenda atualizada do que acontece hoje na capital.</p>
+          </div>
+          <div class="guias-search-box">
+            <input type="search" id="guiasSearchInput" placeholder="Buscar por bairro, evento ou assunto..." aria-label="Buscar publicações">
+          </div>
+        </div>
+      </div>
+
+      <div class="guias-body">
+        <div class="guias-tabs" role="tablist" aria-label="Filtrar publicações por categoria">
+          <button type="button" class="guia-tab active" data-post-filter="todos">Todos</button>
+          <button type="button" class="guia-tab guia-tab-hoje" data-post-filter="hoje">Hoje em Maceió</button>
+          <button type="button" class="guia-tab" data-post-filter="Evento">Eventos</button>
+          <button type="button" class="guia-tab" data-post-filter="Guia">Guias</button>
+          <button type="button" class="guia-tab" data-post-filter="Artigo">Artigos</button>
+        </div>
+
+        <div id="guiasGrid" class="guias-grid" aria-live="polite"></div>
+      </div>
+    </section>
+  </main>
+
+  <!-- ==================== FOOTER ==================== -->
+  <footer class="site-footer">
+    <div class="footer-inner">
+      <div class="footer-top">
+        <div class="footer-brand-col">
+          <div class="footer-brand-title" id="footerBrandName">Orla Maceió</div>
+          <p id="footerSlogan">Aluguel mensal, venda e lançamentos em Maceió e Alagoas.</p>
+          <p class="footer-meta" id="footerContactMeta"></p>
+        </div>
+
+        <div class="footer-links-col">
+          <h4>Imóveis</h4>
+          <button type="button" class="footer-link" data-quick-filter="finalidade:aluguel">Aluguel mensal</button>
+          <button type="button" class="footer-link" data-quick-filter="finalidade:venda">Imóveis à venda</button>
+          <button type="button" class="footer-link" data-quick-filter="finalidade:lancamento">Lançamentos</button>
+          <button type="button" class="footer-link" data-quick-filter="estagio:Pronto para morar">Prontos para morar</button>
+        </div>
+
+        <div class="footer-links-col">
+          <h4>Regiões de Alagoas</h4>
+          <button type="button" class="footer-link" data-quick-filter="regiao:Maceió">Maceió</button>
+          <button type="button" class="footer-link" data-quick-filter="regiao:Litoral Sul">Litoral Sul (Francês e Barra)</button>
+          <button type="button" class="footer-link" data-quick-filter="regiao:Litoral Norte">Litoral Norte (Milagres)</button>
+        </div>
+
+        <div class="footer-links-col">
+          <h4>Descubra Maceió</h4>
+          <button type="button" class="footer-link" data-open-guias="hoje">Eventos hoje em Maceió</button>
+          <button type="button" class="footer-link" data-open-guias="Guia">Guias de bairros</button>
+          <button type="button" class="footer-link" data-open-guias="Artigo">Artigos e dicas</button>
+          <button type="button" class="footer-link" id="footerAnunciarBtn">Anunciar meu imóvel</button>
+          <button type="button" class="footer-link" id="footerFaleBtn">Fale com a gente</button>
+        </div>
+      </div>
+
+      <div class="footer-popular">
+        <h5>Buscas populares em Alagoas</h5>
+        <div class="popular-links">
+          <button type="button" data-quick-filter="bairro:Ponta Verde">Aluguel na Ponta Verde</button>
+          <button type="button" data-quick-filter="bairro:Jatiúca">Apartamentos em Jatiúca</button>
+          <button type="button" data-quick-filter="bairro:Pajuçara">Vista mar na Pajuçara</button>
+          <button type="button" data-quick-filter="bairro:Cruz das Almas">Imóveis em Cruz das Almas</button>
+          <button type="button" data-quick-filter="bairro:Mangabeiras">Aluguel em Mangabeiras</button>
+          <button type="button" data-quick-filter="bairro:Praia do Francês">Casas na Praia do Francês</button>
+          <button type="button" data-quick-filter="bairro:Barra de São Miguel">Barra de São Miguel</button>
+          <button type="button" data-quick-filter="bairro:Praia do Marceneiro">Rota dos Milagres</button>
+        </div>
+      </div>
+    </div>
+  </footer>
+
+  <!-- ==================== COOKIE BANNER ==================== -->
+  <div class="cookie-bar" id="cookieBar" role="dialog" aria-label="Preferências de cookies" hidden>
+    <p>Utilizamos cookies locais apenas para lembrar seus imóveis favoritos e comparações no seu navegador.</p>
+    <div class="cookie-actions">
+      <button type="button" class="btn-cookie-decline" id="btnCookieDecline">Recusar</button>
+      <button type="button" class="btn-cookie-accept" id="btnCookieAccept">Aceitar</button>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL: TENHO INTERESSE / FALE COM A GENTE ==================== -->
+  <div class="modal-backdrop" id="leadModal" hidden>
+    <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="leadModalTitle">
+      <div class="modal-head">
+        <div>
+          <span class="modal-eyebrow" id="leadModalEyebrow">Atendimento direto</span>
+          <h2 id="leadModalTitle">Fale com a gente</h2>
+        </div>
+        <button type="button" class="icon-close" data-close-modal="leadModal" aria-label="Fechar">&times;</button>
+      </div>
+      <div class="modal-property-pill" id="leadPropertyPill" hidden></div>
+      <form id="leadForm" class="modal-form">
+        <input type="hidden" id="leadOrigem" value="fale_conosco">
+        <input type="hidden" id="leadImovelId" value="">
+        <input type="hidden" id="leadImovelCodigo" value="">
+        <input type="hidden" id="leadImovelTitulo" value="">
+        <label class="field-group">
+          <span>Seu nome *</span>
+          <input type="text" id="leadNome" required maxlength="120" placeholder="Ex: Marina Silva">
+        </label>
+        <label class="field-group">
+          <span>Seu WhatsApp (com DDD) *</span>
+          <input type="tel" id="leadWhatsapp" required maxlength="30" placeholder="(82) 99999-0000">
+        </label>
+        <label class="field-group">
+          <span>Seu e-mail (opcional)</span>
+          <input type="email" id="leadEmail" maxlength="120" placeholder="voce@email.com">
+        </label>
+        <label class="field-group">
+          <span>Mensagem</span>
+          <textarea id="leadMensagem" rows="3" maxlength="1000" placeholder="Conte se busca aluguel mensal, compra ou quer mais informações deste imóvel..."></textarea>
+        </label>
+        <p class="form-error" id="leadError" hidden></p>
+        <button type="submit" class="btn-coral-cta full-width" id="leadSubmitBtn">Enviar interesse</button>
+      </form>
+      <div class="modal-success" id="leadSuccess" hidden>
+        <div class="success-icon" aria-hidden="true">&#10003;</div>
+        <h3>Contato registrado com sucesso!</h3>
+        <p>Recebemos seus dados. Se preferir atendimento imediato, continue agora pelo WhatsApp com sua mensagem já preenchida:</p>
+        <a id="leadWhatsappLink" class="btn-whatsapp full-width" href="#" target="_blank" rel="noopener noreferrer">Continuar no WhatsApp</a>
+        <button type="button" class="btn-outline-sm full-width" data-close-modal="leadModal">Fechar</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL: ANUNCIAR IMÓVEL ==================== -->
+  <div class="modal-backdrop" id="anunciarModal" hidden>
+    <div class="modal-card modal-wide" role="dialog" aria-modal="true" aria-labelledby="anunciarModalTitle">
+      <div class="modal-head">
+        <div>
+          <span class="modal-eyebrow">Para proprietários em Alagoas</span>
+          <h2 id="anunciarModalTitle">Anunciar seu imóvel</h2>
+        </div>
+        <button type="button" class="icon-close" data-close-modal="anunciarModal" aria-label="Fechar">&times;</button>
+      </div>
+      <form id="anunciarForm" class="modal-form">
+        <div class="form-grid-2">
+          <label class="field-group">
+            <span>Seu nome *</span>
+            <input type="text" id="anunNome" required maxlength="120" placeholder="Seu nome completo">
+          </label>
+          <label class="field-group">
+            <span>WhatsApp (com DDD) *</span>
+            <input type="tel" id="anunWhatsapp" required maxlength="30" placeholder="(82) 99999-0000">
+          </label>
+        </div>
+        <div class="form-grid-3">
+          <label class="field-group">
+            <span>Finalidade *</span>
+            <select id="anunFinalidade">
+              <option value="aluguel">Aluguel mensal</option>
+              <option value="venda">Venda</option>
+              <option value="ambos">Aluguel e Venda</option>
+            </select>
+          </label>
+          <label class="field-group">
+            <span>Tipo *</span>
+            <select id="anunTipo">
+              <option value="Apartamento">Apartamento</option>
+              <option value="Casa">Casa</option>
+              <option value="Casa em condomínio">Casa em condomínio</option>
+              <option value="Cobertura">Cobertura</option>
+              <option value="Studio">Studio</option>
+              <option value="Flat">Flat</option>
+              <option value="Comercial">Comercial</option>
+              <option value="Terrenos e lotes">Terrenos e lotes</option>
+            </select>
+          </label>
+          <label class="field-group">
+            <span>Cidade *</span>
+            <input type="text" id="anunCidade" value="Maceió" required maxlength="60">
+          </label>
+        </div>
+        <div class="form-grid-3">
+          <label class="field-group">
+            <span>Bairro *</span>
+            <input type="text" id="anunBairro" required maxlength="80" placeholder="Ex: Ponta Verde">
+          </label>
+          <label class="field-group">
+            <span>Valor pretendido (R$)</span>
+            <input type="number" id="anunValor" min="0" step="100" placeholder="Ex: 3800">
+          </label>
+          <label class="field-group">
+            <span>Quartos / Área (m²)</span>
+            <div class="inline-two">
+              <input type="number" id="anunQuartos" min="0" max="20" placeholder="Qts">
+              <input type="number" id="anunArea" min="0" max="10000" placeholder="m²">
+            </div>
+          </label>
+        </div>
+        <label class="field-group">
+          <span>Detalhes do imóvel</span>
+          <textarea id="anunDescricao" rows="3" maxlength="1500" placeholder="Conte sobre mobiliário, condomínio, posição nascente, vagas ou diferenciais..."></textarea>
+        </label>
+        <p class="form-error" id="anunError" hidden></p>
+        <button type="submit" class="btn-coral-cta full-width" id="anunSubmitBtn">Enviar imóvel para avaliação</button>
+      </form>
+      <div class="modal-success" id="anunSuccess" hidden>
+        <div class="success-icon" aria-hidden="true">&#10003;</div>
+        <h3>Solicitação enviada!</h3>
+        <p>Os dados do seu imóvel foram salvos. Envie as fotos diretamente pelo WhatsApp para agilizarmos a publicação:</p>
+        <a id="anunWhatsappLink" class="btn-whatsapp full-width" href="#" target="_blank" rel="noopener noreferrer">Enviar fotos no WhatsApp</a>
+        <button type="button" class="btn-outline-sm full-width" data-close-modal="anunciarModal">Fechar</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL: SALVAR BUSCA / ALERTA ==================== -->
+  <div class="modal-backdrop" id="alertaModal" hidden>
+    <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="alertaModalTitle">
+      <div class="modal-head">
+        <div>
+          <span class="modal-eyebrow">Alerta personalizado</span>
+          <h2 id="alertaModalTitle">Salvar esta busca</h2>
+        </div>
+        <button type="button" class="icon-close" data-close-modal="alertaModal" aria-label="Fechar">&times;</button>
+      </div>
+      <div class="modal-property-pill" id="alertaFiltersSummary"></div>
+      <form id="alertaModalForm" class="modal-form">
+        <label class="field-group">
+          <span>Seu nome *</span>
+          <input type="text" id="alertaModalNome" required maxlength="120" placeholder="Seu nome">
+        </label>
+        <label class="field-group">
+          <span>Seu WhatsApp (com DDD) *</span>
+          <input type="tel" id="alertaModalWhatsapp" required maxlength="30" placeholder="(82) 99999-0000">
+        </label>
+        <label class="check-row">
+          <input type="checkbox" id="alertaModalConsent" checked required>
+          <span>Quero ser avisado quando entrar um imóvel com esse perfil em Alagoas.</span>
+        </label>
+        <p class="form-error" id="alertaModalError" hidden></p>
+        <button type="submit" class="btn-ocean-cta full-width">Criar alerta</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL: COMPARAR IMÓVEIS ==================== -->
+  <div class="modal-backdrop" id="compareModal" hidden>
+    <div class="modal-card modal-xl" role="dialog" aria-modal="true" aria-labelledby="compareModalTitle">
+      <div class="modal-head">
+        <div>
+          <span class="modal-eyebrow">Comparação lado a lado</span>
+          <h2 id="compareModalTitle">Comparar imóveis</h2>
+        </div>
+        <button type="button" class="icon-close" data-close-modal="compareModal" aria-label="Fechar">&times;</button>
+      </div>
+      <div id="compareModalBody" class="compare-body"></div>
+    </div>
+  </div>
+
+  <!-- ==================== DRAWER: FAVORITOS ==================== -->
+  <div class="modal-backdrop drawer-backdrop" id="favDrawer" hidden>
+    <div class="drawer-panel" role="dialog" aria-modal="true" aria-labelledby="favDrawerTitle">
+      <div class="modal-head">
+        <div>
+          <span class="modal-eyebrow">Salvos no seu navegador</span>
+          <h2 id="favDrawerTitle">Seus favoritos</h2>
+        </div>
+        <button type="button" class="icon-close" data-close-modal="favDrawer" aria-label="Fechar">&times;</button>
+      </div>
+      <div id="favDrawerBody" class="fav-list"></div>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL: LEITOR DE PUBLICAÇÃO (GUIA / ARTIGO / EVENTO) ==================== -->
+  <div class="modal-backdrop" id="postModal" hidden>
+    <div class="modal-card modal-wide post-reader-card" role="dialog" aria-modal="true" aria-labelledby="postModalTitle">
+      <button type="button" class="icon-close floating-close" data-close-modal="postModal" aria-label="Fechar">&times;</button>
+      <div id="postModalBody"></div>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL: LIGHTBOX DE FOTOS ==================== -->
+  <div class="lightbox-backdrop" id="lightboxModal" hidden>
+    <button type="button" class="lightbox-close" id="lightboxClose" aria-label="Fechar galeria">&times;</button>
+    <button type="button" class="lightbox-nav prev" id="lightboxPrev" aria-label="Foto anterior">&#10094;</button>
+    <div class="lightbox-stage">
+      <img id="lightboxImg" src="" alt="Foto ampliada do imóvel">
+      <div class="lightbox-counter" id="lightboxCounter">1 / 1</div>
+    </div>
+    <button type="button" class="lightbox-nav next" id="lightboxNext" aria-label="Próxima foto">&#10095;</button>
+  </div>
+
+  <!-- Toast notification -->
+  <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+  <script src="/app.js"></script>
+</body>
+</html>

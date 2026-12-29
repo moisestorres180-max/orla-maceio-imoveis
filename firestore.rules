@@ -1,0 +1,52 @@
+rules_version = '2';
+
+// Assumed Data Model (orla-maceio-db):
+// - Collection configuracoes/{configId} (doc: site): nomeMarca (string <= 80), slogan (string <= 160), whatsapp (string 10-15 digits), whatsappFormatado (string <= 25), email (string <= 120), creci (string <= 40), instagram (string <= 80), cidadePadrao (string <= 60).
+// - Collection imoveis/{imovelId}: codigo (string <= 24), titulo (string <= 160), finalidade (aluguel|venda|lancamento), tipo (string <= 40), estagio (string <= 40), cidade (string <= 60), regiao (string <= 40), bairro (string <= 80), valor (number), condominio (number), iptu (number), precoAPartirDe (bool), area (number), quartos (number), suites (number), banheiros (number), vagas (number), diferenciais (list), descricao (string <= 3000), configuracaoTexto (string <= 1200), fotos (list), latitude (number), longitude (number), ativo (bool), destaque (bool), criadoEm (string).
+// - Collection publicacoes/{publicacaoId}: titulo (string <= 180), tag (Evento|Guia|Artigo), resumo (string <= 360), conteudo (string <= 8000), capa (string <= 500), bairro (string <= 80), cidade (string <= 60), dataEvento (string <= 20), horario (string <= 60), local (string <= 160), destaqueHoje (bool), linkExterno (string <= 500), publicado (bool), criadoEm (string).
+// - Collection leads/{leadId} (PII): nome (string <= 120), whatsapp (string <= 30), email (string <= 120), mensagem (string <= 1000), origem (tenho_interesse|fale_conosco), imovelId (string <= 80), imovelCodigo (string <= 30), imovelTitulo (string <= 180), criadoEm (string).
+// - Collection anuncios/{anuncioId} (PII): nome (string <= 120), whatsapp (string <= 30), finalidade (aluguel|venda|ambos), tipo (string <= 40), cidade (string <= 60), bairro (string <= 80), valorPretendido (number), quartos (number), area (number), descricao (string <= 1500), status (string <= 20), criadoEm (string).
+// - Collection alertas/{alertaId} (PII): nome (string <= 120), whatsapp (string <= 30), aceitaNovidades (bool), filtros (map), criadoEm (string).
+//
+// Access Matrix (Server-Only Architecture):
+// - This application serves all public catalog reads (configuracoes, imoveis, publicacoes) and all validated, rate-limited visitor writes (leads, anuncios, alertas) exclusively through the Node.js Express backend (server.js) using firebase-admin/firestore.
+// - The owner manages configuracoes, imoveis, and publicacoes directly in the Cloud Firestore Console.
+// - No browser client connects directly to Firestore via the Web SDK; therefore all direct client SDK reads and writes are denied by default across every collection.
+// - Collection configuracoes -> get/list/create/update/delete: server/console only (client denied).
+// - Collection imoveis -> get/list/create/update/delete: server/console only (client denied).
+// - Collection publicacoes -> get/list/create/update/delete: server/console only (client denied).
+// - Collection leads -> get/list/create/update/delete: server/console only (client denied; protects visitor PII).
+// - Collection anuncios -> get/list/create/update/delete: server/console only (client denied; protects owner PII).
+// - Collection alertas -> get/list/create/update/delete: server/console only (client denied; protects visitor PII).
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /configuracoes/{configId} {
+      allow read, write: if false;
+    }
+
+    match /imoveis/{imovelId} {
+      allow read, write: if false;
+    }
+
+    match /publicacoes/{publicacaoId} {
+      allow read, write: if false;
+    }
+
+    match /leads/{leadId} {
+      allow read, write: if false;
+    }
+
+    match /anuncios/{anuncioId} {
+      allow read, write: if false;
+    }
+
+    match /alertas/{alertaId} {
+      allow read, write: if false;
+    }
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

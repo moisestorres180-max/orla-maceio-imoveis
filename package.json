@@ -1,0 +1,21 @@
+{
+  "name": "orla-maceio-imoveis",
+  "version": "1.0.0",
+  "description": "Portal imobiliário de Maceió e Alagoas com foco em aluguéis mensais, vendas, lançamentos e guia de eventos em Maceió, integrado ao Cloud Firestore e Google Cloud Run.",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node --watch server.js",
+    "seed": "node scripts/seed.js",
+    "check": "node --check server.js && node --check scripts/seed.js && node --check public/app.js"
+  },
+  "engines": {
+    "node": ">=22.0.0"
+  },
+  "dependencies": {
+    "compression": "^1.8.0",
+    "express": "^4.21.2",
+    "firebase-admin": "^13.2.0",
+    "helmet": "^8.0.0"
+  }
+}
