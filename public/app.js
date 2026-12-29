@@ -497,10 +497,7 @@
 
     if (!catalogMap) {
       catalogMap = L.map(mapEl, { zoomControl: true }).setView([-9.655, -35.715], 12);
-      L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
-        maxZoom: 19,
-        attribution: '&copy; OpenStreetMap contributors',
-      }).addTo(catalogMap);
+      attachBaseTileLayer(catalogMap);
     }
 
     catalogMarkers.forEach((m) => m.remove());
@@ -758,6 +755,27 @@
     renderDetailMap(item);
   }
 
+  function attachBaseTileLayer(mapInstance) {
+    let switched = false;
+    const primary = L.tileLayer(
+      'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}',
+      {
+        maxZoom: 19,
+        attribution: 'Tiles &copy; Esri',
+      }
+    );
+    primary.on('tileerror', () => {
+      if (switched) return;
+      switched = true;
+      mapInstance.removeLayer(primary);
+      L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+        maxZoom: 19,
+        attribution: '&copy; OpenStreetMap contributors',
+      }).addTo(mapInstance);
+    });
+    primary.addTo(mapInstance);
+  }
+
   function renderDetailMap(item) {
     const el = document.getElementById('detailMapCanvas');
     if (!el || typeof L === 'undefined') return;
@@ -768,10 +786,7 @@
     const lat = typeof item.latitude === 'number' ? item.latitude : -9.6626;
     const lng = typeof item.longitude === 'number' ? item.longitude : -35.7007;
     detailMap = L.map(el, { scrollWheelZoom: false }).setView([lat, lng], 14);
-    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
-      maxZoom: 19,
-      attribution: '&copy; OpenStreetMap contributors',
-    }).addTo(detailMap);
+    attachBaseTileLayer(detailMap);
     L.circle([lat, lng], {
       radius: 360,
       color: '#0B6E8C',
