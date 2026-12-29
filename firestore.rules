@@ -7,17 +7,19 @@ rules_version = '2';
 // - Collection leads/{leadId} (PII): nome (string <= 120), whatsapp (string <= 30), email (string <= 120), mensagem (string <= 1000), origem (tenho_interesse|fale_conosco), imovelId (string <= 80), imovelCodigo (string <= 30), imovelTitulo (string <= 180), criadoEm (string).
 // - Collection anuncios/{anuncioId} (PII): nome (string <= 120), whatsapp (string <= 30), finalidade (aluguel|venda|ambos), tipo (string <= 40), cidade (string <= 60), bairro (string <= 80), valorPretendido (number), quartos (number), area (number), descricao (string <= 1500), status (string <= 20), criadoEm (string).
 // - Collection alertas/{alertaId} (PII): nome (string <= 120), whatsapp (string <= 30), aceitaNovidades (bool), filtros (map), criadoEm (string).
+// - Collection equipe/{uid} (RBAC PII): uid (string <= 128), email (string <= 120), nome (string <= 100), papel (admin|moderador), ativo (bool), criadoEm (string), criadoPor (string <= 120).
 //
-// Access Matrix (Server-Only Architecture):
-// - This application serves all public catalog reads (configuracoes, imoveis, publicacoes) and all validated, rate-limited visitor writes (leads, anuncios, alertas) exclusively through the Node.js Express backend (server.js) using firebase-admin/firestore.
-// - The owner manages configuracoes, imoveis, and publicacoes directly in the Cloud Firestore Console.
-// - No browser client connects directly to Firestore via the Web SDK; therefore all direct client SDK reads and writes are denied by default across every collection.
+// Access Matrix (Server-Only Firestore Architecture):
+// - Public catalog reads (configuracoes, imoveis, publicacoes) and validated, rate-limited visitor writes (leads, anuncios, alertas) run exclusively through Express (server.js) via firebase-admin/firestore.
+// - Private management (/gestao-imob -> /api/admin/*) verifies Firebase Auth ID tokens on every request via firebase-admin/auth (verifyIdToken with checkRevoked=true) and enforces admin/moderador RBAC against equipe/{uid} on the server.
+// - No browser client connects directly to Firestore via the Firestore Web SDK; all direct client SDK reads and writes are denied by default across every collection.
 // - Collection configuracoes -> get/list/create/update/delete: server/console only (client denied).
 // - Collection imoveis -> get/list/create/update/delete: server/console only (client denied).
 // - Collection publicacoes -> get/list/create/update/delete: server/console only (client denied).
 // - Collection leads -> get/list/create/update/delete: server/console only (client denied; protects visitor PII).
 // - Collection anuncios -> get/list/create/update/delete: server/console only (client denied; protects owner PII).
 // - Collection alertas -> get/list/create/update/delete: server/console only (client denied; protects visitor PII).
+// - Collection equipe -> get/list/create/update/delete: server/console only (client denied; protects RBAC roles and staff PII).
 
 service cloud.firestore {
   match /databases/{database}/documents {
@@ -42,6 +44,10 @@ service cloud.firestore {
     }
 
     match /alertas/{alertaId} {
+      allow read, write: if false;
+    }
+
+    match /equipe/{uid} {
       allow read, write: if false;
     }
 

@@ -1,0 +1,598 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="robots" content="noindex, nofollow">
+  <title>Gestão Imobiliária — Painel Privado</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/gestao-imob.css?v=1">
+</head>
+<body>
+  <!-- ==================== LOGIN SCREEN ==================== -->
+  <main id="loginScreen" class="login-screen">
+    <div class="login-card">
+      <div class="login-brand">
+        <span class="brand-badge" aria-hidden="true">
+          <svg viewBox="0 0 28 28" width="26" height="26" fill="none">
+            <rect width="28" height="28" rx="9" fill="#0B6E8C"/>
+            <path d="M5.5 16.2C8 13.8 10.6 13.8 13 16.2C15.4 18.6 18 18.6 22.5 15.2" stroke="#FFFFFF" stroke-width="2.3" stroke-linecap="round"/>
+            <circle cx="19.5" cy="9.5" r="2.7" fill="#FF8C73"/>
+          </svg>
+        </span>
+        <div>
+          <h1>Gestão Imobiliária</h1>
+          <p>Acesso restrito para administradores e moderadores</p>
+        </div>
+      </div>
+
+      <form id="loginForm" class="stack-form">
+        <label class="field">
+          <span>E-mail de acesso</span>
+          <input type="email" id="loginEmail" required autocomplete="username" placeholder="seu-email@exemplo.com">
+        </label>
+        <label class="field">
+          <span>Senha</span>
+          <div class="password-input-wrap">
+            <input type="password" id="loginPassword" required autocomplete="current-password" placeholder="Digite sua senha">
+            <button type="button" class="toggle-pwd-btn" data-toggle-pwd="loginPassword" aria-label="Mostrar ou ocultar senha">Ver</button>
+          </div>
+        </label>
+        <p class="alert-error" id="loginError" role="alert" hidden></p>
+        <button type="submit" class="btn-primary full-width" id="loginSubmitBtn">Entrar no painel</button>
+      </form>
+
+      <div class="login-divider"><span>ou</span></div>
+
+      <button type="button" class="btn-google full-width" id="btnGoogleLogin">
+        <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+          <path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z"/>
+          <path fill="#4285F4" d="M23.49 12.27c0-.79-.07-1.54-.19-2.27H12v4.51h6.47c-.29 1.48-1.14 2.73-2.4 3.58v3h3.86c2.26-2.09 3.56-5.17 3.56-8.82z"/>
+          <path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l3.66-2.84z"/>
+          <path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.86-3c-1.04.7-2.38 1.12-3.42 1.12-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"/>
+        </svg>
+        Entrar com Google
+      </button>
+
+      <div id="iframeFallbackBox" class="iframe-fallback" hidden>
+        <p>O login em janela pop-up pode ser bloqueado dentro de prévias embutidas.</p>
+        <a id="openStandaloneLink" href="#" target="_blank" rel="noopener noreferrer" class="btn-outline full-width">Abrir no navegador para entrar</a>
+      </div>
+
+      <a href="/" class="back-public-link">&larr; Voltar para o portal público</a>
+    </div>
+  </main>
+
+  <!-- ==================== ADMIN APP SHELL ==================== -->
+  <div id="adminShell" class="admin-shell" hidden>
+    <header class="admin-header">
+      <div class="admin-header-inner">
+        <div class="admin-brand">
+          <span class="brand-badge" aria-hidden="true">
+            <svg viewBox="0 0 28 28" width="24" height="24" fill="none">
+              <rect width="28" height="28" rx="9" fill="#0B6E8C"/>
+              <path d="M5.5 16.2C8 13.8 10.6 13.8 13 16.2C15.4 18.6 18 18.6 22.5 15.2" stroke="#FFFFFF" stroke-width="2.3" stroke-linecap="round"/>
+              <circle cx="19.5" cy="9.5" r="2.7" fill="#FF8C73"/>
+            </svg>
+          </span>
+          <div>
+            <strong id="adminHeaderTitle">Painel de Gestão</strong>
+            <div class="staff-chip-line">
+              <span id="staffRoleBadge" class="role-badge">Admin</span>
+              <span id="staffIdentity" class="staff-email"></span>
+            </div>
+          </div>
+        </div>
+
+        <div class="admin-header-actions">
+          <a href="/" target="_blank" rel="noopener noreferrer" class="btn-outline">Ver site</a>
+          <button type="button" class="btn-outline" id="btnOpenChangeMyPwd">Alterar senha</button>
+          <button type="button" class="btn-danger-outline" id="btnLogout">Sair</button>
+        </div>
+      </div>
+
+      <nav class="admin-tabs" role="tablist" aria-label="Seções do painel">
+        <button type="button" class="tab-btn active" data-tab="imoveis">
+          Imóveis <span class="tab-count" id="countImoveis">0</span>
+        </button>
+        <button type="button" class="tab-btn" data-tab="publicacoes">
+          Artigos, Guias &amp; Eventos <span class="tab-count" id="countPublicacoes">0</span>
+        </button>
+        <button type="button" class="tab-btn" data-tab="inbox">
+          Leads &amp; Contatos <span class="tab-count" id="countInbox">0</span>
+        </button>
+        <button type="button" class="tab-btn admin-only" data-tab="config" hidden>
+          Marca &amp; WhatsApp
+        </button>
+        <button type="button" class="tab-btn admin-only" data-tab="equipe" hidden>
+          Equipe &amp; Moderadores <span class="tab-count" id="countEquipe">0</span>
+        </button>
+      </nav>
+    </header>
+
+    <main class="admin-main">
+      <!-- ==================== TAB: IMÓVEIS ==================== -->
+      <section id="tab-imoveis" class="tab-panel">
+        <div class="panel-toolbar">
+          <div class="toolbar-left">
+            <input type="search" id="searchImoveis" class="search-input" placeholder="Buscar por título, bairro ou código...">
+            <select id="filterFinImoveis" class="select-input">
+              <option value="todos">Todas as modalidades</option>
+              <option value="aluguel">Aluguel mensal</option>
+              <option value="venda">Venda</option>
+              <option value="lancamento">Lançamento</option>
+            </select>
+          </div>
+          <button type="button" class="btn-coral" id="btnNewImovel">+ Novo imóvel</button>
+        </div>
+        <div id="imoveisAdminList" class="records-grid"></div>
+      </section>
+
+      <!-- ==================== TAB: PUBLICAÇÕES ==================== -->
+      <section id="tab-publicacoes" class="tab-panel" hidden>
+        <div class="panel-toolbar">
+          <div class="toolbar-left">
+            <input type="search" id="searchPosts" class="search-input" placeholder="Buscar por título, bairro ou local...">
+            <select id="filterTagPosts" class="select-input">
+              <option value="todos">Todas as categorias</option>
+              <option value="hoje">Hoje em Maceió</option>
+              <option value="Evento">Eventos</option>
+              <option value="Guia">Guias</option>
+              <option value="Artigo">Artigos</option>
+            </select>
+          </div>
+          <div class="toolbar-right">
+            <button type="button" class="btn-outline" id="btnQuickEventoHoje">+ Evento hoje em Maceió</button>
+            <button type="button" class="btn-coral" id="btnNewPost">+ Novo artigo / guia</button>
+          </div>
+        </div>
+        <div id="postsAdminList" class="records-grid"></div>
+      </section>
+
+      <!-- ==================== TAB: INBOX ==================== -->
+      <section id="tab-inbox" class="tab-panel" hidden>
+        <div class="subtabs">
+          <button type="button" class="subtab-btn active" data-inbox="leads">Leads (<span id="subCountLeads">0</span>)</button>
+          <button type="button" class="subtab-btn" data-inbox="anuncios">Anúncios enviados (<span id="subCountAnuncios">0</span>)</button>
+          <button type="button" class="subtab-btn" data-inbox="alertas">Alertas de busca (<span id="subCountAlertas">0</span>)</button>
+        </div>
+        <div id="inboxList" class="inbox-list"></div>
+      </section>
+
+      <!-- ==================== TAB: CONFIGURAÇÕES (ADMIN ONLY) ==================== -->
+      <section id="tab-config" class="tab-panel" hidden>
+        <div class="card-section">
+          <h2>Identidade da marca e contatos públicos</h2>
+          <p class="section-desc">As alterações aqui refletem imediatamente no topo, no rodapé e nos links de WhatsApp do site público.</p>
+          <form id="configForm" class="stack-form">
+            <div class="grid-2">
+              <label class="field">
+                <span>Nome da marca *</span>
+                <input type="text" id="cfgNomeMarca" required maxlength="80">
+              </label>
+              <label class="field">
+                <span>CRECI</span>
+                <input type="text" id="cfgCreci" maxlength="40" placeholder="Ex: CRECI-AL 1234-J">
+              </label>
+            </div>
+            <label class="field">
+              <span>Slogan</span>
+              <input type="text" id="cfgSlogan" maxlength="160">
+            </label>
+            <div class="grid-2">
+              <label class="field">
+                <span>WhatsApp (somente números com 55 + DDD) *</span>
+                <input type="text" id="cfgWhatsapp" required maxlength="15" placeholder="5582999990000">
+              </label>
+              <label class="field">
+                <span>WhatsApp formatado para exibição</span>
+                <input type="text" id="cfgWhatsappFmt" maxlength="25" placeholder="(82) 99999-0000">
+              </label>
+            </div>
+            <div class="grid-3">
+              <label class="field">
+                <span>E-mail comercial</span>
+                <input type="email" id="cfgEmail" maxlength="120">
+              </label>
+              <label class="field">
+                <span>Instagram</span>
+                <input type="text" id="cfgInstagram" maxlength="80" placeholder="@seuperfil">
+              </label>
+              <label class="field">
+                <span>Cidade padrão</span>
+                <input type="text" id="cfgCidadePadrao" maxlength="60" value="Maceió">
+              </label>
+            </div>
+            <div class="form-actions">
+              <button type="submit" class="btn-primary" id="btnSaveConfig">Salvar configurações</button>
+            </div>
+          </form>
+        </div>
+      </section>
+
+      <!-- ==================== TAB: EQUIPE & MODERADORES (ADMIN ONLY) ==================== -->
+      <section id="tab-equipe" class="tab-panel" hidden>
+        <div class="equipe-layout">
+          <div class="card-section">
+            <h2>Cadastrar novo moderador ou administrador</h2>
+            <p class="section-desc">
+              <strong>Moderadores</strong> podem cadastrar e editar imóveis, publicar artigos/eventos, ver leads e alterar a própria senha.
+              <strong>Administradores</strong> também gerenciam a equipe e as configurações da marca.
+            </p>
+            <form id="newMemberForm" class="stack-form">
+              <label class="field">
+                <span>Nome completo *</span>
+                <input type="text" id="memNome" required maxlength="100" placeholder="Ex: Ana Paula">
+              </label>
+              <label class="field">
+                <span>E-mail de login *</span>
+                <input type="email" id="memEmail" required maxlength="120" placeholder="moderador@email.com">
+              </label>
+              <label class="field">
+                <span>Nível de acesso *</span>
+                <select id="memPapel">
+                  <option value="moderador">Moderador (imóveis, artigos, eventos e leads)</option>
+                  <option value="admin">Administrador (acesso total + equipe)</option>
+                </select>
+              </label>
+              <label class="field">
+                <span>Senha forte inicial *</span>
+                <div class="password-input-wrap">
+                  <input type="text" id="memPassword" required minlength="10" maxlength="128" placeholder="Mínimo 10 caracteres fortes">
+                  <button type="button" class="toggle-pwd-btn" id="btnGenMemPwd">Gerar forte</button>
+                </div>
+                <small class="hint">Exige maiúscula, minúscula, número e símbolo (!@#$%&*?).</small>
+              </label>
+              <p class="alert-error" id="memError" hidden></p>
+              <button type="submit" class="btn-coral full-width" id="btnCreateMember">Criar acesso</button>
+            </form>
+
+            <div id="createdCredsBox" class="creds-box" hidden>
+              <strong>Acesso criado! Copie e envie com segurança:</strong>
+              <pre id="createdCredsText"></pre>
+              <button type="button" class="btn-outline full-width" id="btnCopyCreds">Copiar login e senha</button>
+            </div>
+          </div>
+
+          <div class="card-section">
+            <h2>Membros com acesso ao painel</h2>
+            <div id="equipeList" class="team-list"></div>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- ==================== MODAL: IMÓVEL EDITOR ==================== -->
+  <div class="modal-backdrop" id="imovelModal" hidden>
+    <div class="modal-card modal-xl" role="dialog" aria-modal="true" aria-labelledby="imovelModalTitle">
+      <div class="modal-head">
+        <h2 id="imovelModalTitle">Novo imóvel</h2>
+        <button type="button" class="icon-close" data-close-modal="imovelModal" aria-label="Fechar">&times;</button>
+      </div>
+      <form id="imovelForm" class="stack-form">
+        <input type="hidden" id="imvId">
+
+        <div class="preset-bar">
+          <span>Preencher bairro rápido (com mapa):</span>
+          <button type="button" class="preset-pill" data-loc="Maceió|Maceió|Ponta Verde|-9.6626|-35.7007">Ponta Verde</button>
+          <button type="button" class="preset-pill" data-loc="Maceió|Maceió|Jatiúca|-9.6508|-35.7024">Jatiúca</button>
+          <button type="button" class="preset-pill" data-loc="Maceió|Maceió|Pajuçara|-9.6695|-35.7138">Pajuçara</button>
+          <button type="button" class="preset-pill" data-loc="Maceió|Maceió|Cruz das Almas|-9.6345|-35.7019">Cruz das Almas</button>
+          <button type="button" class="preset-pill" data-loc="Maceió|Maceió|Mangabeiras|-9.6472|-35.7165">Mangabeiras</button>
+          <button type="button" class="preset-pill" data-loc="Marechal Deodoro|Litoral Sul|Praia do Francês|-9.7689|-35.8404">Praia do Francês</button>
+          <button type="button" class="preset-pill" data-loc="Barra de São Miguel|Litoral Sul|Barra de São Miguel|-9.8397|-35.9061">Barra de São Miguel</button>
+          <button type="button" class="preset-pill" data-loc="Passo de Camaragibe|Litoral Norte|Praia do Marceneiro|-9.3189|-35.4254">Praia do Marceneiro</button>
+        </div>
+
+        <div class="grid-3">
+          <label class="field">
+            <span>Código *</span>
+            <input type="text" id="imvCodigo" required maxlength="24" placeholder="Ex: OM-107">
+          </label>
+          <label class="field">
+            <span>Finalidade *</span>
+            <select id="imvFinalidade">
+              <option value="aluguel">Aluguel mensal</option>
+              <option value="venda">Venda</option>
+              <option value="lancamento">Lançamento</option>
+            </select>
+          </label>
+          <label class="field">
+            <span>Tipo *</span>
+            <select id="imvTipo">
+              <option value="Apartamento">Apartamento</option>
+              <option value="Casa">Casa</option>
+              <option value="Casa em condomínio">Casa em condomínio</option>
+              <option value="Cobertura">Cobertura</option>
+              <option value="Studio">Studio</option>
+              <option value="Flat">Flat</option>
+              <option value="Terrenos e lotes">Terrenos e lotes</option>
+              <option value="Comercial">Comercial</option>
+              <option value="Quarto e sala">Quarto e sala</option>
+            </select>
+          </label>
+        </div>
+
+        <label class="field">
+          <span>Título do anúncio *</span>
+          <input type="text" id="imvTitulo" required maxlength="160" placeholder="Ex: Apartamento 2 quartos com varanda para aluguel na Jatiúca">
+        </label>
+
+        <div class="grid-4">
+          <label class="field">
+            <span>Cidade *</span>
+            <input type="text" id="imvCidade" required maxlength="60" value="Maceió">
+          </label>
+          <label class="field">
+            <span>Região</span>
+            <select id="imvRegiao">
+              <option value="Maceió">Maceió</option>
+              <option value="Litoral Sul">Litoral Sul</option>
+              <option value="Litoral Norte">Litoral Norte</option>
+            </select>
+          </label>
+          <label class="field">
+            <span>Bairro *</span>
+            <input type="text" id="imvBairro" required maxlength="80" placeholder="Ex: Ponta Verde">
+          </label>
+          <label class="field">
+            <span>Estágio</span>
+            <select id="imvEstagio">
+              <option value="Pronto para morar">Pronto para morar</option>
+              <option value="Lançamento">Lançamento</option>
+              <option value="Em construção">Em construção</option>
+              <option value="Pré-lançamento">Pré-lançamento</option>
+            </select>
+          </label>
+        </div>
+
+        <div class="grid-4">
+          <label class="field">
+            <span>Valor (R$) *</span>
+            <input type="number" id="imvValor" required min="0" step="50" placeholder="Ex: 3800">
+          </label>
+          <label class="field">
+            <span>Condomínio (R$)</span>
+            <input type="number" id="imvCondominio" min="0" step="10" value="0">
+          </label>
+          <label class="field">
+            <span>IPTU mensal (R$)</span>
+            <input type="number" id="imvIptu" min="0" step="10" value="0">
+          </label>
+          <label class="field">
+            <span>Área (m²) *</span>
+            <input type="number" id="imvArea" required min="1" step="1" placeholder="Ex: 72">
+          </label>
+        </div>
+
+        <div class="grid-4">
+          <label class="field">
+            <span>Quartos</span>
+            <input type="number" id="imvQuartos" min="0" max="30" value="2">
+          </label>
+          <label class="field">
+            <span>Suítes</span>
+            <input type="number" id="imvSuites" min="0" max="30" value="1">
+          </label>
+          <label class="field">
+            <span>Banheiros</span>
+            <input type="number" id="imvBanheiros" min="0" max="30" value="2">
+          </label>
+          <label class="field">
+            <span>Vagas</span>
+            <input type="number" id="imvVagas" min="0" max="30" value="1">
+          </label>
+        </div>
+
+        <div class="field">
+          <span>Diferenciais</span>
+          <div class="checks-wrap" id="imvDiferenciaisWrap">
+            <label><input type="checkbox" value="Vista mar"> Vista mar</label>
+            <label><input type="checkbox" value="Pé na areia"> Pé na areia</label>
+            <label><input type="checkbox" value="Varanda"> Varanda</label>
+            <label><input type="checkbox" value="Lazer"> Lazer</label>
+            <label><input type="checkbox" value="Mobiliado"> Mobiliado</label>
+            <label><input type="checkbox" value="Aceita pet"> Aceita pet</label>
+            <label><input type="checkbox" value="Aceita financiamento"> Aceita financiamento</label>
+            <label><input type="checkbox" value="Alto padrão"> Alto padrão</label>
+          </div>
+        </div>
+
+        <label class="field">
+          <span>URLs das fotos (uma por linha)</span>
+          <textarea id="imvFotos" rows="3" placeholder="/images/ponta-verde-apt.jpg&#10;https://..."></textarea>
+          <div id="imvFotosPreview" class="thumb-preview-row"></div>
+        </label>
+
+        <div class="grid-2">
+          <label class="field">
+            <span>Latitude (mapa)</span>
+            <input type="number" id="imvLat" step="0.0001" value="-9.6626">
+          </label>
+          <label class="field">
+            <span>Longitude (mapa)</span>
+            <input type="number" id="imvLng" step="0.0001" value="-35.7007">
+          </label>
+        </div>
+
+        <label class="field">
+          <span>Descrição completa</span>
+          <textarea id="imvDescricao" rows="3" maxlength="3000" placeholder="Descreva ventilação, proximidade da praia, condomínio e diferenciais..."></textarea>
+        </label>
+
+        <label class="field">
+          <span>Configuração do imóvel (itens por linha)</span>
+          <textarea id="imvConfig" rows="3" maxlength="1200" placeholder="Área privativa: 72 m²&#10;2 quartos (1 suíte)&#10;1 vaga coberta"></textarea>
+        </label>
+
+        <div class="switches-row">
+          <label><input type="checkbox" id="imvAtivo" checked> Visível no site público</label>
+          <label><input type="checkbox" id="imvDestaque"> Destacar no topo</label>
+          <label><input type="checkbox" id="imvAPartir"> Exibir "a partir de" no preço</label>
+        </div>
+
+        <p class="alert-error" id="imvError" hidden></p>
+        <div class="form-actions">
+          <button type="button" class="btn-outline" data-close-modal="imovelModal">Cancelar</button>
+          <button type="submit" class="btn-coral" id="btnSaveImovel">Salvar imóvel</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL: PUBLICAÇÃO EDITOR ==================== -->
+  <div class="modal-backdrop" id="postModal" hidden>
+    <div class="modal-card modal-lg" role="dialog" aria-modal="true" aria-labelledby="postModalTitle">
+      <div class="modal-head">
+        <h2 id="postModalTitle">Nova publicação</h2>
+        <button type="button" class="icon-close" data-close-modal="postModal" aria-label="Fechar">&times;</button>
+      </div>
+      <form id="postForm" class="stack-form">
+        <input type="hidden" id="postId">
+
+        <div class="grid-3">
+          <label class="field">
+            <span>Categoria *</span>
+            <select id="postTag">
+              <option value="Evento">Evento</option>
+              <option value="Guia">Guia de bairro</option>
+              <option value="Artigo">Artigo</option>
+            </select>
+          </label>
+          <label class="field">
+            <span>Bairro</span>
+            <input type="text" id="postBairro" maxlength="80" value="Ponta Verde">
+          </label>
+          <label class="field">
+            <span>Cidade</span>
+            <input type="text" id="postCidade" maxlength="60" value="Maceió">
+          </label>
+        </div>
+
+        <label class="field">
+          <span>Título *</span>
+          <input type="text" id="postTitulo" required maxlength="180" placeholder="Ex: Feira Criativa e Música ao Vivo na Pajuçara">
+        </label>
+
+        <div id="eventExtraFields" class="event-box">
+          <div class="grid-2">
+            <label class="field">
+              <span>Data do evento</span>
+              <div class="inline-row">
+                <input type="date" id="postDataEvento">
+                <button type="button" class="btn-outline-xs" id="btnSetTodayDate">Usar hoje</button>
+              </div>
+            </label>
+            <label class="field">
+              <span>Horário</span>
+              <input type="text" id="postHorario" maxlength="60" placeholder="Ex: 17h00 às 21h00">
+            </label>
+          </div>
+          <div class="grid-2">
+            <label class="field">
+              <span>Local</span>
+              <input type="text" id="postLocal" maxlength="160" placeholder="Ex: Marco dos Corais — Ponta Verde">
+            </label>
+            <label class="field">
+              <span>Link de ingressos / Instagram (opcional)</span>
+              <input type="url" id="postLink" maxlength="500" placeholder="https://...">
+            </label>
+          </div>
+          <label class="inline-check">
+            <input type="checkbox" id="postDestaqueHoje">
+            <span>Destacar no banner <strong>"Hoje em Maceió"</strong> da página inicial</span>
+          </label>
+        </div>
+
+        <label class="field">
+          <span>URL da foto de capa</span>
+          <input type="text" id="postCapa" maxlength="500" value="/images/orla-eventos.jpg" placeholder="https://... ou /images/orla-eventos.jpg">
+        </label>
+
+        <label class="field">
+          <span>Resumo curto (aparece no card) *</span>
+          <textarea id="postResumo" rows="2" required maxlength="360"></textarea>
+        </label>
+
+        <label class="field">
+          <span>Conteúdo completo *</span>
+          <textarea id="postConteudo" rows="6" required maxlength="8000"></textarea>
+        </label>
+
+        <label class="inline-check">
+          <input type="checkbox" id="postPublicado" checked>
+          <span>Publicado no site (desmarque para deixar como rascunho)</span>
+        </label>
+
+        <p class="alert-error" id="postError" hidden></p>
+        <div class="form-actions">
+          <button type="button" class="btn-outline" data-close-modal="postModal">Cancelar</button>
+          <button type="submit" class="btn-coral" id="btnSavePost">Salvar publicação</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL: ALTERAR MINHA SENHA ==================== -->
+  <div class="modal-backdrop" id="myPwdModal" hidden>
+    <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="myPwdTitle">
+      <div class="modal-head">
+        <h2 id="myPwdTitle">Alterar minha senha</h2>
+        <button type="button" class="icon-close" data-close-modal="myPwdModal" aria-label="Fechar">&times;</button>
+      </div>
+      <form id="myPwdForm" class="stack-form">
+        <label class="field">
+          <span>Nova senha forte *</span>
+          <div class="password-input-wrap">
+            <input type="text" id="myNewPwd" required minlength="10" maxlength="128" placeholder="Mínimo 10 caracteres fortes">
+            <button type="button" class="toggle-pwd-btn" id="btnGenMyPwd">Gerar forte</button>
+          </div>
+          <div id="myPwdStrength" class="pwd-strength">Use maiúscula, minúscula, número e símbolo (mín. 10).</div>
+        </label>
+        <label class="field">
+          <span>Confirmar nova senha *</span>
+          <input type="password" id="myConfirmPwd" required minlength="10" maxlength="128" placeholder="Repita a nova senha">
+        </label>
+        <p class="alert-error" id="myPwdError" hidden></p>
+        <div class="form-actions">
+          <button type="button" class="btn-outline" data-close-modal="myPwdModal">Cancelar</button>
+          <button type="submit" class="btn-primary" id="btnSaveMyPwd">Atualizar senha</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL: REDEFINIR SENHA DE MODERADOR ==================== -->
+  <div class="modal-backdrop" id="resetMemberPwdModal" hidden>
+    <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="resetMemberPwdTitle">
+      <div class="modal-head">
+        <h2 id="resetMemberPwdTitle">Redefinir senha do membro</h2>
+        <button type="button" class="icon-close" data-close-modal="resetMemberPwdModal" aria-label="Fechar">&times;</button>
+      </div>
+      <form id="resetMemberPwdForm" class="stack-form">
+        <input type="hidden" id="resetMemberUid">
+        <p id="resetMemberLabel" class="section-desc"></p>
+        <label class="field">
+          <span>Nova senha forte *</span>
+          <div class="password-input-wrap">
+            <input type="text" id="resetMemberNewPwd" required minlength="10" maxlength="128">
+            <button type="button" class="toggle-pwd-btn" id="btnGenResetPwd">Gerar forte</button>
+          </div>
+        </label>
+        <p class="alert-error" id="resetMemberError" hidden></p>
+        <div class="form-actions">
+          <button type="button" class="btn-outline" data-close-modal="resetMemberPwdModal">Cancelar</button>
+          <button type="submit" class="btn-primary">Salvar nova senha</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+
+  <script type="module" src="/gestao-imob.js?v=1"></script>
+</body>
+</html>

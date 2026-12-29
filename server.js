@@ -6,6 +6,7 @@ const express = require('express');
 const compression = require('compression');
 const helmet = require('helmet');
 const { initializeApp, applicationDefault, getApps } = require('firebase-admin/app');
+const { getAuth } = require('firebase-admin/auth');
 const { getFirestore } = require('firebase-admin/firestore');
 
 const configPath = path.join(__dirname, 'firebase-applet-config.json');
@@ -13,6 +14,7 @@ const firebaseConfig = JSON.parse(fs.readFileSync(configPath, 'utf8'));
 
 const projectId = process.env.GOOGLE_CLOUD_PROJECT || firebaseConfig.projectId;
 const databaseId = process.env.FIRESTORE_DATABASE_ID || firebaseConfig.firestoreDatabaseId;
+const PRIMARY_ADMIN_EMAIL = 'moises.torres180@gmail.com';
 
 const adminApp = getApps().length
   ? getApps()[0]
@@ -22,6 +24,7 @@ const adminApp = getApps().length
     });
 
 const db = getFirestore(adminApp, databaseId);
+const adminAuth = getAuth(adminApp);
 
 const app = express();
 app.disable('x-powered-by');
@@ -33,7 +36,12 @@ app.use(
     contentSecurityPolicy: {
       directives: {
         defaultSrc: ["'self'"],
-        scriptSrc: ["'self'", 'https://unpkg.com'],
+        scriptSrc: [
+          "'self'",
+          'https://unpkg.com',
+          'https://www.gstatic.com',
+          'https://apis.google.com',
+        ],
         styleSrc: ["'self'", "'unsafe-inline'", 'https://fonts.googleapis.com', 'https://unpkg.com'],
         fontSrc: ["'self'", 'https://fonts.gstatic.com', 'data:'],
         imgSrc: [
@@ -54,6 +62,15 @@ app.use(
           'https://tile.openstreetmap.org',
           'https://*.tile.openstreetmap.org',
           'https://server.arcgisonline.com',
+          'https://identitytoolkit.googleapis.com',
+          'https://securetoken.googleapis.com',
+          'https://www.googleapis.com',
+          'https://www.gstatic.com',
+        ],
+        frameSrc: [
+          "'self'",
+          `https://${firebaseConfig.authDomain}`,
+          'https://accounts.google.com',
         ],
         objectSrc: ["'none'"],
         baseUri: ["'self'"],
@@ -61,12 +78,13 @@ app.use(
       },
     },
     crossOriginEmbedderPolicy: false,
+    crossOriginOpenerPolicy: { policy: 'same-origin-allow-popups' },
   })
 );
 app.use(compression());
-app.use(express.json({ limit: '100kb' }));
+app.use(express.json({ limit: '250kb' }));
 
-// Simple in-memory per-IP rate limiter for public write endpoints (protects Firestore quota)
+// Simple in-memory per-IP rate limiter for public write endpoints
 const writeBuckets = new Map();
 function rateLimitWrites(req, res, next) {
   const ip = req.ip || 'unknown';
@@ -102,8 +120,36 @@ function cleanNum(value, min = 0, max = 999999999) {
   return Math.max(min, Math.min(max, num));
 }
 
+function cleanCoord(value, min, max, fallback) {
+  const num = Number(value);
+  if (!Number.isFinite(num) || num < min || num > max) return fallback;
+  return num;
+}
+
 function digitsOnly(value, maxLen = 20) {
   return cleanStr(value, maxLen * 2).replace(/\D/g, '').slice(0, maxLen);
+}
+
+function cleanStringArray(value, maxItems = 25, maxItemLen = 500) {
+  if (!Array.isArray(value)) return [];
+  return value
+    .map((v) => cleanStr(String(v ?? ''), maxItemLen))
+    .filter(Boolean)
+    .slice(0, maxItems);
+}
+
+function validateStrongPassword(password) {
+  if (typeof password !== 'string' || password.length < 10 || password.length > 128) {
+    return 'A senha deve ter entre 10 e 128 caracteres.';
+  }
+  if (!/[A-Z]/.test(password) || !/[a-z]/.test(password) || !/[0-9]/.test(password) || !/[^A-Za-z0-9]/.test(password)) {
+    return 'A senha forte precisa incluir letra maiúscula, minúscula, número e símbolo (ex.: !@#$%&*?).';
+  }
+  return null;
+}
+
+function isValidEmailFormat(email) {
+  return typeof email === 'string' && email.length <= 120 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
 }
 
 function getTodayMaceioISO() {
@@ -121,7 +167,7 @@ const DEFAULT_SITE_CONFIG = {
   whatsapp: '5582999990000',
   whatsappFormatado: '(82) 99999-0000',
   email: 'contato@orlamaceio.com.br',
-  creci: 'CRECI-AL (configurar no Firestore)',
+  creci: 'CRECI-AL (configurar no painel)',
   instagram: '@orlamaceio',
   cidadePadrao: 'Maceió',
 };
@@ -137,8 +183,84 @@ function buildWhatsappUrl(phone, text) {
   return `https://wa.me/${cleanPhone}?text=${encodeURIComponent(text)}`;
 }
 
+// ==================== STAFF AUTH MIDDLEWARE (FIREBASE AUTH + RBAC) ====================
+async function requireStaff(req, res, next) {
+  res.setHeader('X-Robots-Tag', 'noindex, nofollow');
+  res.setHeader('Cache-Control', 'no-store');
+
+  const authHeader = req.headers.authorization || '';
+  if (!authHeader.startsWith('Bearer ')) {
+    return res.status(401).json({ error: 'Autenticação necessária.' });
+  }
+  const idToken = authHeader.slice(7).trim();
+  if (!idToken) {
+    return res.status(401).json({ error: 'Token de autenticação ausente.' });
+  }
+
+  try {
+    const decoded = await adminAuth.verifyIdToken(idToken, true);
+    const uid = decoded.uid;
+    const email = cleanStr(decoded.email || '', 120).toLowerCase();
+
+    let memberDoc = await db.collection('equipe').doc(uid).get();
+    let member = memberDoc.exists ? memberDoc.data() : null;
+
+    // Fallback lookup by normalized email (handles Google Sign-In linking for invited email)
+    if (!member && email && decoded.email_verified) {
+      const byEmail = await db.collection('equipe').where('email', '==', email).limit(1).get();
+      if (!byEmail.empty) {
+        member = byEmail.docs[0].data();
+      } else if (email === PRIMARY_ADMIN_EMAIL) {
+        member = {
+          uid,
+          email,
+          nome: decoded.name || 'Administrador',
+          papel: 'admin',
+          ativo: true,
+          criadoEm: new Date().toISOString(),
+          criadoPor: 'sistema',
+        };
+        await db.collection('equipe').doc(uid).set(member, { merge: true });
+      }
+    }
+
+    if (!member || member.ativo !== true) {
+      return res.status(403).json({ error: 'Acesso negado. Sua conta não está autorizada na equipe de gestão.' });
+    }
+
+    req.staff = {
+      uid,
+      email: email || member.email,
+      nome: member.nome || decoded.name || email,
+      papel: member.papel === 'admin' ? 'admin' : 'moderador',
+    };
+    return next();
+  } catch (err) {
+    console.error('Falha na verificação de token Firebase:', err.code || err.message);
+    return res.status(401).json({ error: 'Sessão expirada ou inválida. Faça login novamente.' });
+  }
+}
+
+function requireAdminOnly(req, res, next) {
+  if (!req.staff || req.staff.papel !== 'admin') {
+    return res.status(403).json({ error: 'Ação restrita a administradores principais.' });
+  }
+  return next();
+}
+
+// ==================== PUBLIC ROUTES ====================
 app.get('/api/health', (_req, res) => {
   res.json({ status: 'ok', timezone: 'America/Maceio', today: getTodayMaceioISO() });
+});
+
+app.get('/api/auth-config', (_req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  res.json({
+    apiKey: firebaseConfig.apiKey,
+    authDomain: firebaseConfig.authDomain,
+    projectId: firebaseConfig.projectId,
+    appId: firebaseConfig.appId,
+  });
 });
 
 app.get('/api/config', async (_req, res) => {
@@ -198,27 +320,13 @@ app.get('/api/imoveis', async (req, res) => {
     if (estagio) {
       items = items.filter((i) => String(i.estagio || '').toLowerCase() === estagio);
     }
-    if (quartosMin > 0) {
-      items = items.filter((i) => Number(i.quartos || 0) >= quartosMin);
-    }
-    if (suitesMin > 0) {
-      items = items.filter((i) => Number(i.suites || 0) >= suitesMin);
-    }
-    if (vagasMin > 0) {
-      items = items.filter((i) => Number(i.vagas || 0) >= vagasMin);
-    }
-    if (valorMin > 0) {
-      items = items.filter((i) => Number(i.valor || 0) >= valorMin);
-    }
-    if (valorMax > 0) {
-      items = items.filter((i) => Number(i.valor || 0) <= valorMax);
-    }
-    if (areaMin > 0) {
-      items = items.filter((i) => Number(i.area || 0) >= areaMin);
-    }
-    if (areaMax > 0) {
-      items = items.filter((i) => Number(i.area || 0) <= areaMax);
-    }
+    if (quartosMin > 0) items = items.filter((i) => Number(i.quartos || 0) >= quartosMin);
+    if (suitesMin > 0) items = items.filter((i) => Number(i.suites || 0) >= suitesMin);
+    if (vagasMin > 0) items = items.filter((i) => Number(i.vagas || 0) >= vagasMin);
+    if (valorMin > 0) items = items.filter((i) => Number(i.valor || 0) >= valorMin);
+    if (valorMax > 0) items = items.filter((i) => Number(i.valor || 0) <= valorMax);
+    if (areaMin > 0) items = items.filter((i) => Number(i.area || 0) >= areaMin);
+    if (areaMax > 0) items = items.filter((i) => Number(i.area || 0) <= areaMax);
     if (diferenciaisReq.length > 0) {
       items = items.filter((i) => {
         const list = Array.isArray(i.diferenciais)
@@ -229,16 +337,7 @@ app.get('/api/imoveis', async (req, res) => {
     }
     if (termo) {
       items = items.filter((i) => {
-        const haystack = [
-          i.codigo,
-          i.titulo,
-          i.bairro,
-          i.cidade,
-          i.regiao,
-          i.tipo,
-          i.estagio,
-          i.descricao,
-        ]
+        const haystack = [i.codigo, i.titulo, i.bairro, i.cidade, i.regiao, i.tipo, i.estagio, i.descricao]
           .filter(Boolean)
           .join(' ')
           .toLowerCase();
@@ -250,7 +349,6 @@ app.get('/api/imoveis', async (req, res) => {
       if (ordenar === 'menor_valor') return Number(a.valor || 0) - Number(b.valor || 0);
       if (ordenar === 'maior_valor') return Number(b.valor || 0) - Number(a.valor || 0);
       if (ordenar === 'maior_area') return Number(b.area || 0) - Number(a.area || 0);
-      // default: aluguéis em destaque e mais recentes primeiro
       const aAluguel = a.finalidade === 'aluguel' ? 1 : 0;
       const bAluguel = b.finalidade === 'aluguel' ? 1 : 0;
       if (finalidade === '' || finalidade === 'todos') {
@@ -474,6 +572,431 @@ app.post('/api/alertas', rateLimitWrites, async (req, res) => {
     console.error('Erro ao salvar alerta:', err);
     return res.status(500).json({ error: 'Não foi possível salvar seu alerta agora.' });
   }
+});
+
+// ==================== PROTECTED ADMIN / MODERATOR ROUTES (/api/admin/*) ====================
+app.get('/api/admin/me', requireStaff, (req, res) => {
+  res.json({ staff: req.staff, today: getTodayMaceioISO() });
+});
+
+app.post('/api/admin/me/password', requireStaff, async (req, res) => {
+  try {
+    const newPassword = req.body?.newPassword;
+    const pwdErr = validateStrongPassword(newPassword);
+    if (pwdErr) return res.status(400).json({ error: pwdErr });
+
+    await adminAuth.updateUser(req.staff.uid, { password: newPassword });
+    return res.json({ ok: true, message: 'Senha atualizada com sucesso.' });
+  } catch (err) {
+    console.error('Erro ao alterar própria senha:', err);
+    return res.status(500).json({ error: 'Não foi possível alterar a senha agora.' });
+  }
+});
+
+// --- Imóveis CRUD (Admin & Moderador) ---
+function sanitizeImovelPayload(body, existingCriadoEm) {
+  const finalidadeRaw = cleanStr(body?.finalidade, 20).toLowerCase();
+  const finalidade = ['aluguel', 'venda', 'lancamento'].includes(finalidadeRaw) ? finalidadeRaw : 'aluguel';
+  const codigo = cleanStr(body?.codigo, 24).toUpperCase().replace(/[^A-Z0-9-]/g, '') || `OM-${Date.now().toString().slice(-4)}`;
+  const titulo = cleanStr(body?.titulo, 160);
+  const bairro = cleanStr(body?.bairro, 80);
+  const cidade = cleanStr(body?.cidade, 60) || 'Maceió';
+
+  if (titulo.length < 4 || bairro.length < 2) {
+    return { error: 'Informe um título (mín. 4 caracteres) e o bairro do imóvel.' };
+  }
+
+  const fotos = cleanStringArray(body?.fotos, 20, 500);
+  return {
+    data: {
+      codigo,
+      titulo,
+      finalidade,
+      tipo: cleanStr(body?.tipo, 40) || 'Apartamento',
+      estagio: cleanStr(body?.estagio, 40) || 'Pronto para morar',
+      cidade,
+      regiao: cleanStr(body?.regiao, 40) || (cidade === 'Maceió' ? 'Maceió' : 'Litoral Sul'),
+      bairro,
+      valor: cleanNum(body?.valor, 0, 500000000),
+      condominio: cleanNum(body?.condominio, 0, 1000000),
+      iptu: cleanNum(body?.iptu, 0, 1000000),
+      precoAPartirDe: Boolean(body?.precoAPartirDe),
+      area: cleanNum(body?.area, 1, 100000),
+      quartos: cleanNum(body?.quartos, 0, 30),
+      suites: cleanNum(body?.suites, 0, 30),
+      banheiros: cleanNum(body?.banheiros, 0, 30),
+      vagas: cleanNum(body?.vagas, 0, 30),
+      diferenciais: cleanStringArray(body?.diferenciais, 20, 60),
+      descricao: cleanStr(body?.descricao, 3000),
+      configuracaoTexto: cleanStr(body?.configuracaoTexto, 1200),
+      fotos: fotos.length ? fotos : ['/images/ponta-verde-apt.jpg'],
+      latitude: cleanCoord(body?.latitude, -11.0, -8.5, -9.6626),
+      longitude: cleanCoord(body?.longitude, -38.5, -34.8, -35.7007),
+      ativo: body?.ativo !== false,
+      destaque: Boolean(body?.destaque),
+      criadoEm: existingCriadoEm || new Date().toISOString(),
+    },
+  };
+}
+
+app.get('/api/admin/imoveis', requireStaff, async (_req, res) => {
+  try {
+    const snap = await db.collection('imoveis').get();
+    const items = snap.docs
+      .map((d) => ({ id: d.id, ...d.data() }))
+      .sort((a, b) => String(b.criadoEm || '').localeCompare(String(a.criadoEm || '')));
+    res.json({ imoveis: items });
+  } catch (err) {
+    console.error('Erro admin listar imóveis:', err);
+    res.status(500).json({ error: 'Erro ao listar imóveis.' });
+  }
+});
+
+app.post('/api/admin/imoveis', requireStaff, async (req, res) => {
+  try {
+    const parsed = sanitizeImovelPayload(req.body);
+    if (parsed.error) return res.status(400).json({ error: parsed.error });
+    const ref = await db.collection('imoveis').add(parsed.data);
+    return res.status(201).json({ id: ref.id, imovel: { id: ref.id, ...parsed.data } });
+  } catch (err) {
+    console.error('Erro admin criar imóvel:', err);
+    return res.status(500).json({ error: 'Erro ao salvar imóvel.' });
+  }
+});
+
+app.put('/api/admin/imoveis/:id', requireStaff, async (req, res) => {
+  try {
+    const id = cleanStr(req.params.id, 80);
+    if (!id) return res.status(400).json({ error: 'ID inválido.' });
+    const docRef = db.collection('imoveis').doc(id);
+    const existing = await docRef.get();
+    if (!existing.exists) return res.status(404).json({ error: 'Imóvel não encontrado.' });
+
+    const parsed = sanitizeImovelPayload(req.body, existing.data()?.criadoEm);
+    if (parsed.error) return res.status(400).json({ error: parsed.error });
+    await docRef.set(parsed.data);
+    return res.json({ id, imovel: { id, ...parsed.data } });
+  } catch (err) {
+    console.error('Erro admin atualizar imóvel:', err);
+    return res.status(500).json({ error: 'Erro ao atualizar imóvel.' });
+  }
+});
+
+app.delete('/api/admin/imoveis/:id', requireStaff, async (req, res) => {
+  try {
+    const id = cleanStr(req.params.id, 80);
+    if (!id) return res.status(400).json({ error: 'ID inválido.' });
+    await db.collection('imoveis').doc(id).delete();
+    return res.json({ ok: true });
+  } catch (err) {
+    console.error('Erro admin excluir imóvel:', err);
+    return res.status(500).json({ error: 'Erro ao excluir imóvel.' });
+  }
+});
+
+// --- Publicações CRUD (Guias, Artigos e Eventos — Admin & Moderador) ---
+function sanitizePublicacaoPayload(body, existingCriadoEm) {
+  const tagRaw = cleanStr(body?.tag, 20);
+  const tag = ['Evento', 'Guia', 'Artigo'].includes(tagRaw) ? tagRaw : 'Artigo';
+  const titulo = cleanStr(body?.titulo, 180);
+  const resumo = cleanStr(body?.resumo, 360);
+  const conteudo = cleanStr(body?.conteudo, 8000);
+
+  if (titulo.length < 4 || resumo.length < 4 || conteudo.length < 10) {
+    return { error: 'Preencha título, resumo e conteúdo completo da publicação.' };
+  }
+
+  return {
+    data: {
+      titulo,
+      tag,
+      resumo,
+      conteudo,
+      capa: cleanStr(body?.capa, 500) || '/images/orla-eventos.jpg',
+      bairro: cleanStr(body?.bairro, 80) || 'Maceió',
+      cidade: cleanStr(body?.cidade, 60) || 'Maceió',
+      dataEvento: tag === 'Evento' ? cleanStr(body?.dataEvento, 20) : '',
+      horario: tag === 'Evento' ? cleanStr(body?.horario, 60) : '',
+      local: tag === 'Evento' ? cleanStr(body?.local, 160) : '',
+      destaqueHoje: tag === 'Evento' ? Boolean(body?.destaqueHoje) : false,
+      linkExterno: cleanStr(body?.linkExterno, 500),
+      publicado: body?.publicado !== false,
+      criadoEm: existingCriadoEm || new Date().toISOString(),
+    },
+  };
+}
+
+app.get('/api/admin/publicacoes', requireStaff, async (_req, res) => {
+  try {
+    const snap = await db.collection('publicacoes').get();
+    const today = getTodayMaceioISO();
+    const posts = snap.docs
+      .map((d) => {
+        const data = d.data();
+        const isHoje = data.tag === 'Evento' && (data.dataEvento === today || Boolean(data.destaqueHoje));
+        return { id: d.id, ...data, isHoje };
+      })
+      .sort((a, b) => String(b.criadoEm || '').localeCompare(String(a.criadoEm || '')));
+    res.json({ publicacoes: posts, today });
+  } catch (err) {
+    console.error('Erro admin listar publicações:', err);
+    res.status(500).json({ error: 'Erro ao listar publicações.' });
+  }
+});
+
+app.post('/api/admin/publicacoes', requireStaff, async (req, res) => {
+  try {
+    const parsed = sanitizePublicacaoPayload(req.body);
+    if (parsed.error) return res.status(400).json({ error: parsed.error });
+    const ref = await db.collection('publicacoes').add(parsed.data);
+    return res.status(201).json({ id: ref.id, publicacao: { id: ref.id, ...parsed.data } });
+  } catch (err) {
+    console.error('Erro admin criar publicação:', err);
+    return res.status(500).json({ error: 'Erro ao salvar publicação.' });
+  }
+});
+
+app.put('/api/admin/publicacoes/:id', requireStaff, async (req, res) => {
+  try {
+    const id = cleanStr(req.params.id, 80);
+    if (!id) return res.status(400).json({ error: 'ID inválido.' });
+    const docRef = db.collection('publicacoes').doc(id);
+    const existing = await docRef.get();
+    if (!existing.exists) return res.status(404).json({ error: 'Publicação não encontrada.' });
+
+    const parsed = sanitizePublicacaoPayload(req.body, existing.data()?.criadoEm);
+    if (parsed.error) return res.status(400).json({ error: parsed.error });
+    await docRef.set(parsed.data);
+    return res.json({ id, publicacao: { id, ...parsed.data } });
+  } catch (err) {
+    console.error('Erro admin atualizar publicação:', err);
+    return res.status(500).json({ error: 'Erro ao atualizar publicação.' });
+  }
+});
+
+app.delete('/api/admin/publicacoes/:id', requireStaff, async (req, res) => {
+  try {
+    const id = cleanStr(req.params.id, 80);
+    if (!id) return res.status(400).json({ error: 'ID inválido.' });
+    await db.collection('publicacoes').doc(id).delete();
+    return res.json({ ok: true });
+  } catch (err) {
+    console.error('Erro admin excluir publicação:', err);
+    return res.status(500).json({ error: 'Erro ao excluir publicação.' });
+  }
+});
+
+// --- Inbox: Leads, Anúncios e Alertas (Admin & Moderador) ---
+app.get('/api/admin/inbox', requireStaff, async (_req, res) => {
+  try {
+    const [leadsSnap, anunciosSnap, alertasSnap] = await Promise.all([
+      db.collection('leads').get(),
+      db.collection('anuncios').get(),
+      db.collection('alertas').get(),
+    ]);
+    const sortDesc = (a, b) => String(b.criadoEm || '').localeCompare(String(a.criadoEm || ''));
+    res.json({
+      leads: leadsSnap.docs.map((d) => ({ id: d.id, ...d.data() })).sort(sortDesc),
+      anuncios: anunciosSnap.docs.map((d) => ({ id: d.id, ...d.data() })).sort(sortDesc),
+      alertas: alertasSnap.docs.map((d) => ({ id: d.id, ...d.data() })).sort(sortDesc),
+    });
+  } catch (err) {
+    console.error('Erro admin inbox:', err);
+    res.status(500).json({ error: 'Erro ao carregar contatos recebidos.' });
+  }
+});
+
+app.delete('/api/admin/inbox/:collection/:id', requireStaff, async (req, res) => {
+  try {
+    const col = req.params.collection;
+    const id = cleanStr(req.params.id, 80);
+    if (!['leads', 'anuncios', 'alertas'].includes(col) || !id) {
+      return res.status(400).json({ error: 'Parâmetros inválidos.' });
+    }
+    await db.collection(col).doc(id).delete();
+    return res.json({ ok: true });
+  } catch (err) {
+    console.error('Erro excluir item inbox:', err);
+    return res.status(500).json({ error: 'Erro ao excluir registro.' });
+  }
+});
+
+// --- Configurações do Site (Leitura para staff, escrita somente Admin) ---
+app.get('/api/admin/config', requireStaff, async (_req, res) => {
+  try {
+    const config = await getSiteConfig();
+    res.json({ config });
+  } catch (err) {
+    console.error('Erro admin ler config:', err);
+    res.status(500).json({ error: 'Erro ao carregar configurações.' });
+  }
+});
+
+app.put('/api/admin/config', requireStaff, requireAdminOnly, async (req, res) => {
+  try {
+    const nomeMarca = cleanStr(req.body?.nomeMarca, 80);
+    const whatsapp = digitsOnly(req.body?.whatsapp, 15);
+    if (nomeMarca.length < 2 || whatsapp.length < 10) {
+      return res.status(400).json({ error: 'Informe o nome da marca e o WhatsApp com DDI + DDD (ex.: 5582999990000).' });
+    }
+    const configData = {
+      nomeMarca,
+      slogan: cleanStr(req.body?.slogan, 160),
+      whatsapp,
+      whatsappFormatado: cleanStr(req.body?.whatsappFormatado, 25),
+      email: cleanStr(req.body?.email, 120),
+      creci: cleanStr(req.body?.creci, 40),
+      instagram: cleanStr(req.body?.instagram, 80),
+      cidadePadrao: cleanStr(req.body?.cidadePadrao, 60) || 'Maceió',
+    };
+    await db.collection('configuracoes').doc('site').set(configData, { merge: true });
+    return res.json({ ok: true, config: configData });
+  } catch (err) {
+    console.error('Erro salvar config:', err);
+    return res.status(500).json({ error: 'Erro ao salvar configurações.' });
+  }
+});
+
+// --- Gestão de Equipe e Moderadores (Somente Admin) ---
+app.get('/api/admin/equipe', requireStaff, requireAdminOnly, async (_req, res) => {
+  try {
+    const snap = await db.collection('equipe').get();
+    const membros = snap.docs
+      .map((d) => ({ id: d.id, ...d.data() }))
+      .sort((a, b) => String(a.criadoEm || '').localeCompare(String(b.criadoEm || '')));
+    res.json({ membros });
+  } catch (err) {
+    console.error('Erro listar equipe:', err);
+    res.status(500).json({ error: 'Erro ao listar equipe.' });
+  }
+});
+
+app.post('/api/admin/equipe', requireStaff, requireAdminOnly, async (req, res) => {
+  try {
+    const nome = cleanStr(req.body?.nome, 100);
+    const email = cleanStr(req.body?.email, 120).toLowerCase();
+    const password = req.body?.password;
+    const papel = req.body?.papel === 'admin' ? 'admin' : 'moderador';
+
+    if (nome.length < 2) return res.status(400).json({ error: 'Informe o nome do membro.' });
+    if (!isValidEmailFormat(email)) return res.status(400).json({ error: 'Informe um e-mail válido.' });
+    const pwdErr = validateStrongPassword(password);
+    if (pwdErr) return res.status(400).json({ error: pwdErr });
+
+    let userRecord;
+    try {
+      userRecord = await adminAuth.getUserByEmail(email);
+      await adminAuth.updateUser(userRecord.uid, {
+        password,
+        displayName: nome,
+        disabled: false,
+      });
+    } catch (lookupErr) {
+      if (lookupErr.code === 'auth/user-not-found') {
+        userRecord = await adminAuth.createUser({
+          email,
+          password,
+          displayName: nome,
+          emailVerified: true,
+          disabled: false,
+        });
+      } else {
+        throw lookupErr;
+      }
+    }
+
+    const memberData = {
+      uid: userRecord.uid,
+      email,
+      nome,
+      papel,
+      ativo: true,
+      criadoEm: new Date().toISOString(),
+      criadoPor: req.staff.email,
+    };
+    await db.collection('equipe').doc(userRecord.uid).set(memberData, { merge: true });
+    return res.status(201).json({ membro: memberData });
+  } catch (err) {
+    console.error('Erro cadastrar moderador:', err);
+    return res.status(500).json({ error: 'Não foi possível cadastrar o moderador.' });
+  }
+});
+
+app.patch('/api/admin/equipe/:uid', requireStaff, requireAdminOnly, async (req, res) => {
+  try {
+    const targetUid = cleanStr(req.params.uid, 128);
+    if (!targetUid) return res.status(400).json({ error: 'UID inválido.' });
+    const docRef = db.collection('equipe').doc(targetUid);
+    const snap = await docRef.get();
+    if (!snap.exists) return res.status(404).json({ error: 'Membro não encontrado.' });
+
+    const current = snap.data();
+    if (targetUid === req.staff.uid && (req.body?.ativo === false || req.body?.papel === 'moderador')) {
+      return res.status(400).json({ error: 'Você não pode desativar ou rebaixar a sua própria conta administradora.' });
+    }
+
+    const updates = {};
+    const authUpdates = {};
+
+    if (typeof req.body?.nome === 'string' && cleanStr(req.body.nome, 100).length >= 2) {
+      updates.nome = cleanStr(req.body.nome, 100);
+      authUpdates.displayName = updates.nome;
+    }
+    if (req.body?.papel === 'admin' || req.body?.papel === 'moderador') {
+      updates.papel = req.body.papel;
+    }
+    if (typeof req.body?.ativo === 'boolean') {
+      updates.ativo = req.body.ativo;
+      authUpdates.disabled = !req.body.ativo;
+    }
+    if (typeof req.body?.password === 'string' && req.body.password.length > 0) {
+      const pwdErr = validateStrongPassword(req.body.password);
+      if (pwdErr) return res.status(400).json({ error: pwdErr });
+      authUpdates.password = req.body.password;
+    }
+
+    if (Object.keys(authUpdates).length > 0) {
+      await adminAuth.updateUser(targetUid, authUpdates);
+      if (authUpdates.disabled || authUpdates.password) {
+        await adminAuth.revokeRefreshTokens(targetUid);
+      }
+    }
+    if (Object.keys(updates).length > 0) {
+      await docRef.set(updates, { merge: true });
+    }
+
+    return res.json({ ok: true, membro: { ...current, ...updates } });
+  } catch (err) {
+    console.error('Erro atualizar membro:', err);
+    return res.status(500).json({ error: 'Não foi possível atualizar este membro.' });
+  }
+});
+
+app.delete('/api/admin/equipe/:uid', requireStaff, requireAdminOnly, async (req, res) => {
+  try {
+    const targetUid = cleanStr(req.params.uid, 128);
+    if (!targetUid) return res.status(400).json({ error: 'UID inválido.' });
+    if (targetUid === req.staff.uid) {
+      return res.status(400).json({ error: 'Você não pode remover a própria conta administradora.' });
+    }
+    await db.collection('equipe').doc(targetUid).delete();
+    try {
+      await adminAuth.deleteUser(targetUid);
+    } catch (authErr) {
+      if (authErr.code !== 'auth/user-not-found') throw authErr;
+    }
+    return res.json({ ok: true });
+  } catch (err) {
+    console.error('Erro remover membro:', err);
+    return res.status(500).json({ error: 'Não foi possível remover este membro.' });
+  }
+});
+
+// ==================== HIDDEN ADMIN ROUTE & STATIC FILES ====================
+app.get(['/gestao-imob', '/gestao-imob/*'], (_req, res) => {
+  res.setHeader('X-Robots-Tag', 'noindex, nofollow');
+  res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+  res.sendFile(path.join(__dirname, 'public', 'gestao-imob.html'));
 });
 
 app.use(

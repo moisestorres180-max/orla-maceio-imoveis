@@ -1,0 +1,4 @@
+User-agent: *
+Disallow: /gestao-imob
+Disallow: /gestao-imob/
+Disallow: /api/admin/

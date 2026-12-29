@@ -121,6 +121,21 @@
         "criadoEm": { "type": "string", "description": "Data ISO do cadastro", "maxLength": 40 }
       },
       "required": ["nome", "whatsapp", "aceitaNovidades", "criadoEm"]
+    },
+    "MembroEquipe": {
+      "title": "Membro da Equipe (Admin ou Moderador)",
+      "description": "Controle de acesso da equipe autorizada no painel /gestao-imob (gerenciado exclusivamente pelo servidor).",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "description": "UID do usuário no Firebase Auth", "maxLength": 128 },
+        "email": { "type": "string", "description": "E-mail normalizado em minúsculas", "maxLength": 120 },
+        "nome": { "type": "string", "description": "Nome do administrador ou moderador", "maxLength": 100 },
+        "papel": { "type": "string", "description": "admin ou moderador", "maxLength": 20 },
+        "ativo": { "type": "boolean", "description": "Se o membro tem acesso ativo ao painel" },
+        "criadoEm": { "type": "string", "description": "Data ISO de criação", "maxLength": 40 },
+        "criadoPor": { "type": "string", "description": "E-mail de quem cadastrou o membro", "maxLength": 120 }
+      },
+      "required": ["uid", "email", "nome", "papel", "ativo", "criadoEm"]
     }
   },
   "firestore": {
@@ -147,6 +162,10 @@
     "/alertas/{alertaId}": {
       "schema": "AlertaBusca",
       "description": "Buscas salvas e alertas por WhatsApp enviados por visitantes (acesso somente servidor/console)."
+    },
+    "/equipe/{uid}": {
+      "schema": "MembroEquipe",
+      "description": "Membros autorizados (admin e moderadores) do painel /gestao-imob (acesso somente servidor/console)."
     }
   }
 }

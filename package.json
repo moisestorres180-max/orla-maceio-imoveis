@@ -7,7 +7,7 @@
     "start": "node server.js",
     "dev": "node --watch server.js",
     "seed": "node scripts/seed.js",
-    "check": "node --check server.js && node --check scripts/seed.js && node --check public/app.js"
+    "check": "node --check server.js && node --check scripts/seed.js && node --check public/app.js && node --check public/gestao-imob.js"
   },
   "engines": {
     "node": ">=22.0.0"
